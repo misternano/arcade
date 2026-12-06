@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { onMount } from "svelte"
-	import { Cpu, RotateCcw, Users } from "@lucide/svelte"
+	import { onDestroy, onMount } from "svelte"
+	import { Cpu, Globe, RotateCcw, Users } from "@lucide/svelte"
 	import {
 		BOARD_SIZES,
 		cpuMove,
@@ -18,8 +18,10 @@
 	} from "./lib/game"
 	import { unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
+	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
+	import { RoomPanel } from "../components"
 
-	type Mode = "cpu" | "local"
+	type Mode = "cpu" | "local" | "online"
 	type Settings = { mode: Mode; level: CpuLevel; size: BoardSize }
 
 	const SETTINGS_KEY = STORAGE_KEYS.games.dotsboxes.settings
@@ -30,7 +32,7 @@
 	const other = (p: Player): Player => (p === 0 ? 1 : 0)
 
 	const sanitize = (raw: Partial<Settings> | null): Settings => ({
-		mode: raw?.mode === "local" ? "local" : "cpu",
+		mode: raw?.mode === "local" || raw?.mode === "online" ? raw.mode : "cpu",
 		level: raw?.level === "hard" ? "hard" : "easy",
 		size: BOARD_SIZES.find((s) => s === raw?.size) ?? DEFAULTS.size
 	})
@@ -44,19 +46,84 @@
 	/** Boxes closed by the player whose turn it is, across their consecutive moves. */
 	let turnBoxes = 0
 
+	// ---------- online ----------
+
+	type LastMove = Line & { player: Player; closed: number }
+	type OnlineView = Board & { you: Player; turn: Player; last: LastMove | null; over: boolean }
+
+	const asPlayer = (v: unknown): Player | null => (v === 0 || v === 1 ? v : null)
+	const isOwnerGrid = (v: unknown): v is (Player | null)[][] =>
+		Array.isArray(v) && v.every((row) => Array.isArray(row) && row.every((x) => x === null || x === 0 || x === 1))
+
+	const parseView = (m: Record<string, unknown>): OnlineView | null => {
+		const you = asPlayer(m.you)
+		const turn = asPlayer(m.turn)
+		if (you === null || turn === null || typeof m.size !== "number") return null
+		if (!isOwnerGrid(m.h) || !isOwnerGrid(m.v) || !isOwnerGrid(m.boxes)) return null
+		const raw = isRecord(m.last) ? m.last : null
+		const lastPlayer = asPlayer(raw?.player)
+		const last: LastMove | null =
+			raw && lastPlayer !== null && (raw.kind === "h" || raw.kind === "v")
+				? { kind: raw.kind, r: Number(raw.r), c: Number(raw.c), player: lastPlayer, closed: Number(raw.closed) || 0 }
+				: null
+		return { size: m.size, h: m.h, v: m.v, boxes: m.boxes, you, turn, last, over: m.over === true }
+	}
+
+	const drawnCount = (b: Board) => [...b.h, ...b.v].flat().filter((x) => x !== null).length
+
+	const onView = (next: OnlineView, previous: OnlineView | null) => {
+		board = { size: next.size, h: next.h, v: next.v, boxes: next.boxes }
+		turn = next.turn
+		lastKey = next.last ? lineKey(next.last) : null
+		lastClosed = next.last?.closed ?? 0
+
+		// Score achievements once per move: a state with exactly one more line than the last one seen.
+		const fresh = previous && drawnCount(next) === drawnCount(previous) + 1
+		if (!fresh || !next.last) {
+			turnBoxes = 0
+			return
+		}
+		if (next.last.player !== next.you) turnBoxes = 0
+		else if (next.last.closed) {
+			turnBoxes += next.last.closed
+			if (next.last.closed === 2) unlockAchievement("dotsboxes-double")
+			if (turnBoxes >= 4) unlockAchievement("dotsboxes-chain")
+		} else turnBoxes = 0
+		if (next.over) recordResult(board, next.you)
+	}
+
+	const room = new GameRoom<OnlineView>("dotsboxes", parseView, onView)
+	const online = $derived(settings.mode === "online")
+	/** Which player this screen plays: the room's seat online, otherwise player 1. */
+	const me = $derived<Player>(online ? (room.view?.you ?? 0) : 0)
+	const onlineLocked = $derived(online && (!room.view || !room.full || turn !== me))
+
+	onDestroy(() => room.leave())
+
 	const over = $derived(isOver(board))
 	const score = $derived(scores(board))
 	const cpuTurn = $derived(settings.mode === "cpu" && turn === CPU && !over)
 	const isHuman = (p: Player) => settings.mode === "local" || p !== CPU
 
-	const nameOf = (p: Player) => (settings.mode === "cpu" ? (p === 0 ? "You" : "CPU") : `Player ${p + 1}`)
+	const nameOf = (p: Player) =>
+		settings.mode === "cpu"
+			? p === 0 ? "You" : "CPU"
+			: online
+				? p === me ? "You" : (room.opponent?.name ?? "Waiting…")
+				: `Player ${p + 1}`
 	const tagOf = (p: Player) => (settings.mode === "cpu" ? (p === 0 ? "1P" : "CPU") : p === 0 ? "1P" : "2P")
 	const toneOf = (p: Player | null) => (p === 0 ? "tone-pink" : p === 1 ? "tone-cyan" : "")
 
 	const newGame = (change?: Partial<Settings>, alternate = false) => {
 		if (change) {
+			if (change.mode && change.mode !== "online") room.leave()
 			settings = { ...settings, ...change }
 			writeJsonStorage(SETTINGS_KEY, settings)
+		}
+		// Online, the room deals new rounds (alternating who starts) and both players see them.
+		if (settings.mode === "online" && room.code) {
+			room.send({ type: "reset", size: settings.size })
+			return
 		}
 		starter = alternate ? other(starter) : 0
 		board = newBoard(settings.size)
@@ -71,8 +138,10 @@
 		newGame()
 	})
 
-	const recordResult = (final: Board) => {
-		const [mine, theirs] = scores(final)
+	const recordResult = (final: Board, as: Player = 0) => {
+		const counts = scores(final)
+		const mine = counts[as]
+		const theirs = counts[other(as)]
 		if (mine === theirs) unlockAchievement("dotsboxes-even-split")
 		if (settings.mode === "local") {
 			unlockAchievement("dotsboxes-hot-seat")
@@ -80,7 +149,7 @@
 		}
 		if (mine <= theirs) return
 		unlockAchievement("win-dotsboxes")
-		if (settings.level !== "hard") return
+		if (settings.mode === "online" || settings.level !== "hard") return
 		if (mine - theirs >= 5) unlockAchievement("dotsboxes-landslide")
 		if (final.size === 5) unlockAchievement("dotsboxes-big-board")
 	}
@@ -108,6 +177,10 @@
 
 	const onLine = (line: Line) => {
 		if (over || cpuTurn || lineOwner(board, line) !== null) return
+		if (online) {
+			if (!onlineLocked) room.send({ type: "move", kind: line.kind, r: line.r, c: line.c })
+			return
+		}
 		commit(line, turn)
 	}
 
@@ -125,9 +198,11 @@
 	})
 
 	const status = $derived.by(() => {
+		if (online && !room.code) return "Create or join a room"
+		if (online && !room.full) return "Waiting for opponent…"
 		if (over) return "Game over"
 		if (cpuTurn) return "CPU is thinking…"
-		const who = settings.mode === "cpu" ? "Your" : `${nameOf(turn)}'s`
+		const who = settings.mode === "cpu" || (online && turn === me) ? "Your" : `${nameOf(turn)}'s`
 		return lastClosed ? `Box! ${who} move again` : `${who} move`
 	})
 
@@ -135,10 +210,15 @@
 		const [a, b] = score
 		if (a === b) return { title: "Tie game", tone: "tone-violet", line: "Dead even. Run it back?" }
 		const winner: Player = a > b ? 0 : 1
-		const title = settings.mode === "cpu" ? (winner === 0 ? "You win" : "CPU wins") : `${nameOf(winner)} wins`
-		const line = settings.mode === "cpu" && winner === CPU ? "Boxed out. Try again?" : "Every box counts."
+		const title =
+			settings.mode === "cpu" ? (winner === 0 ? "You win" : "CPU wins") : online && winner === me ? "You win" : `${nameOf(winner)} wins`
+		const lost = (settings.mode === "cpu" && winner === CPU) || (online && winner !== me)
+		const line = lost ? "Boxed out. Try again?" : "Every box counts."
 		return { title, tone: toneOf(winner), line }
 	})
+
+	/** The board size in play: the room's online, otherwise the saved setting. */
+	const shownSize = $derived(online && room.view ? board.size : settings.size)
 
 	// Board geometry: dots sit on even rows/cols of a (2n + 1)² grid, lines and boxes on the rest.
 	const span = $derived(Array.from({ length: board.size * 2 + 1 }, (_, i) => i))
@@ -147,12 +227,12 @@
 
 <main class="min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
 	<header class="mb-8 text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Lines &amp; chains</p>
+		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {online && room.code ? `Room ${room.code}` : "Lines & chains"}</p>
 		<h1 class="arc-title tone-red mt-4 text-2xl min-[400px]:text-3xl sm:text-5xl">Dots &amp; Boxes</h1>
 	</header>
 
 	{#snippet playerCard(p: Player)}
-		{@const active = !over && turn === p}
+		{@const active = !over && turn === p && !(online && !room.full)}
 		<div class={`arc-panel flex flex-col items-center gap-1 p-3 text-center transition-opacity lg:w-44 lg:p-4 ${active || over ? toneOf(p) : ""} ${over && score[p] < score[other(p)] ? "opacity-50" : ""}`}>
 			<span class={`font-pixel-label text-[0.55rem] ${p === 0 ? "text-neon-pink" : "text-neon-cyan"}`}>{tagOf(p)}</span>
 			<span class={`arc-glow font-pixel text-3xl tabular-nums lg:text-5xl ${p === 0 ? "text-neon-pink" : "text-neon-cyan"}`}>{score[p]}</span>
@@ -188,7 +268,7 @@
 									? { kind: "h", r: gr / 2, c: (gc - 1) / 2 }
 									: { kind: "v", r: (gr - 1) / 2, c: gc / 2 }}
 								{@const owner = lineOwner(board, line)}
-								{@const locked = owner !== null || over || cpuTurn}
+								{@const locked = owner !== null || over || cpuTurn || onlineLocked}
 								<button
 									type="button"
 									data-line={lineKey(line)}
@@ -233,7 +313,7 @@
 
 	<section class="arc-panel tone-red mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-4 sm:p-5" aria-label="Game options">
 		<div class="flex flex-wrap items-center justify-center gap-3">
-			<div class="flex gap-2" role="group" aria-label="Opponent">
+			<div class="flex flex-wrap justify-center gap-2" role="group" aria-label="Opponent">
 				<button
 					type="button"
 					class={`arc-btn ${settings.mode === "cpu" ? "tone-red" : "arc-btn-ghost tone-red"}`}
@@ -249,6 +329,14 @@
 					onclick={() => settings.mode !== "local" && newGame({ mode: "local" })}
 				>
 					<Users size={14} strokeWidth={2.5} /> 2 Players
+				</button>
+				<button
+					type="button"
+					class={`arc-btn ${online ? "tone-red" : "arc-btn-ghost tone-red"}`}
+					aria-pressed={online}
+					onclick={() => !online && newGame({ mode: "online" })}
+				>
+					<Globe size={14} strokeWidth={2.5} /> Online
 				</button>
 			</div>
 
@@ -273,18 +361,22 @@
 				{#each BOARD_SIZES as size (size)}
 					<button
 						type="button"
-						class={`arc-btn px-3 ${settings.size === size ? "tone-cyan" : "arc-btn-ghost tone-cyan"}`}
-						aria-pressed={settings.size === size}
-						onclick={() => settings.size !== size && newGame({ size })}
+						class={`arc-btn px-3 ${shownSize === size ? "tone-cyan" : "arc-btn-ghost tone-cyan"}`}
+						aria-pressed={shownSize === size}
+						onclick={() => shownSize !== size && newGame({ size })}
 					>
 						{size}×{size}
 					</button>
 				{/each}
 			</div>
-			<button type="button" class="arc-btn tone-yellow" onclick={() => newGame()}>
+			<button type="button" class="arc-btn tone-yellow" onclick={() => newGame()} disabled={online && !room.code}>
 				<RotateCcw size={14} strokeWidth={2.5} /> New game
 			</button>
 		</div>
+
+		{#if online}
+			<RoomPanel room={room} onCreated={() => room.send({ type: "reset", size: settings.size })} />
+		{/if}
 	</section>
 
 	<p class="font-pixel-label mx-auto mt-6 max-w-xl text-center text-[0.5rem] leading-loose text-faint">
