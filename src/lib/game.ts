@@ -1,6 +1,6 @@
 import { setLastGame } from "./lastGame"
 
-export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship" | "horseracing"
+export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship" | "horseracing" | "bricks"
 
 export type GameGroup = "solo" | "casino" | "multiplayer"
 
@@ -44,6 +44,14 @@ export const GAMES: GameMeta[] = [
 		path: "/snake",
 		tagline: "Classic arcade survival. Chase the length, dodge yourself.",
 		tone: "tone-lime",
+		group: "solo"
+	},
+	{
+		slug: "bricks",
+		name: "Brick Breaker",
+		path: "/bricks",
+		tagline: "Smash the neon wall. Catch power-ups, keep the ball alive.",
+		tone: "tone-pink",
 		group: "solo"
 	},
 	{

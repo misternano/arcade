@@ -38,6 +38,10 @@ export const STORAGE_KEYS = {
 		},
 		horseracing: {
 			debug: "horseracing:debug"
+		},
+		bricks: {
+			debug: "bricks:debug",
+			hiScore: "bricks:hiScore"
 		}
 	}
 } as const;

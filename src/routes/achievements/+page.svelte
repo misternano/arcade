@@ -4,7 +4,7 @@
 	import { ACHIEVEMENTS, achievements, refreshAchievements, unlockAchievement } from "#lib/achievements.ts";
 	import type { AchievementCategory } from "#lib/achievements.ts";
 
-	const categoryOrder: AchievementCategory[] = ["arcade", "tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes", "battleship", "horseracing"];
+	const categoryOrder: AchievementCategory[] = ["arcade", "tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes", "battleship", "horseracing", "bricks"];
 
 	const categoryMeta: Record<AchievementCategory, { label: string; eyebrow: string; tone: string }> = {
 		arcade: { label: "Arcade", eyebrow: "Cabinet-wide", tone: "tone-yellow" },
@@ -15,7 +15,8 @@
 		minesweeper: { label: "Minesweeper", eyebrow: "Flags & nerve", tone: "tone-cyan" },
 		dotsboxes: { label: "Dots & Boxes", eyebrow: "Lines & chains", tone: "tone-red" },
 		battleship: { label: "Battleship", eyebrow: "Hunt & sink", tone: "tone-blue" },
-		horseracing: { label: "Horse Racing", eyebrow: "Night meeting", tone: "tone-yellow" }
+		horseracing: { label: "Horse Racing", eyebrow: "Night meeting", tone: "tone-yellow" },
+		bricks: { label: "Brick Breaker", eyebrow: "Wall breaker", tone: "tone-pink" }
 	};
 
 	onMount(() => {

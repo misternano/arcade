@@ -26,7 +26,7 @@ export const ECONOMY = {
 		easy: { fee: 10, prize: 25 },
 		hard: { fee: 30, prize: 100 }
 	} satisfies Record<string, Stakes>,
-	bricks: { fee: 10, perBrick: 1, perLevel: 25 },
+	bricks: { fee: 10, bricksPerChip: 4, perLevel: 15 },
 	/** Paid for beating a real person online; online games have no entry fee. */
 	onlineWin: 20
 } as const
