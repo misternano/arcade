@@ -23,6 +23,9 @@ export const STORAGE_KEYS = {
 		dotsboxes: {
 			settings: "dotsboxes:settings"
 		},
+		tictactoe: {
+			settings: "tictactoe:settings"
+		},
 		battleship: {
 			settings: "battleship:settings"
 		}
