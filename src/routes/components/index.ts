@@ -1,5 +1,6 @@
-import Chip from "./Chip.svelte";
-import ChipBadge from "./ChipBadge.svelte";
+import Token from "./Token.svelte";
+import TokenBadge from "./TokenBadge.svelte";
+import CasinoWarning from "./CasinoWarning.svelte";
 import CoinGate from "./CoinGate.svelte";
 import DebugPanel from "./DebugPanel.svelte";
 import Extrude from "./Extrude.svelte";
@@ -7,8 +8,9 @@ import NavBarGames from "./NavBarGames.svelte";
 import RoomPanel from "./RoomPanel.svelte";
 
 export {
-	Chip,
-	ChipBadge,
+	Token,
+	TokenBadge,
+	CasinoWarning,
 	CoinGate,
 	DebugPanel,
 	Extrude,

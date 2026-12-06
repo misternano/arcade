@@ -6,7 +6,7 @@
 	import { unlockAchievement } from "#lib/achievements.ts";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
-	import { Chip, CoinGate } from "../components";
+	import { Token, CoinGate } from "../components";
 
 	onMount(() => {
 		stopDebug = watchDebugFlag("minesweeper", (next) => {
@@ -202,7 +202,7 @@
 						</p>
 						{#if slot.paid}
 							<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none {slot.won ? 'text-neon-lime' : 'text-neon-red'}">
-								<Chip size={14} class="fill-current" /> {slot.won ? `+${slot.won} chips` : `−${stakes?.fee ?? 0} chips`}
+								<Token size={14} class="fill-current" /> {slot.won ? `+${slot.won} tokens` : `−${stakes?.fee ?? 0} tokens`}
 							</p>
 						{/if}
 						<button type="button" onclick={playAgain} class="arc-btn tone-yellow mt-5">

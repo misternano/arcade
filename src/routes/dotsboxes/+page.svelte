@@ -24,7 +24,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Chip, CoinGate, DebugPanel, RoomPanel } from "../components"
+	import { Token, CoinGate, DebugPanel, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { earn } from "#lib/wallet.ts"
@@ -124,7 +124,7 @@
 	const tagOf = (p: Player) => (settings.mode === "cpu" ? (p === 0 ? "1P" : "CPU") : p === 0 ? "1P" : "2P")
 	const toneOf = (p: Player | null) => (p === 0 ? "tone-pink" : p === 1 ? "tone-cyan" : "")
 
-	// Chips: a game against the CPU takes an entry fee by level and pays out for a win (a tie hands the
+	// Tokens: a game against the CPU takes an entry fee by level and pays out for a win (a tie hands the
 	// fee back). Two players on one screen play free; beating someone online pays a flat bonus.
 	const slot = coinSlot("Dots & Boxes")
 	const stakes = $derived(ECONOMY.dotsboxes[settings.level])
@@ -420,7 +420,7 @@
 							{#if (settings.mode === "cpu" && slot.paid) || onlineBonus}
 								{@const got = settings.mode === "cpu" ? (slot.won ?? 0) : onlineBonus}
 								<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
-									<Chip size={14} class="fill-current" /> {got ? `+${got} chips` : `−${stakes.fee} chips`}
+									<Token size={14} class="fill-current" /> {got ? `+${got} tokens` : `−${stakes.fee} tokens`}
 								</p>
 							{/if}
 							<button type="button" class="arc-btn tone-yellow mt-5" onclick={() => newGame(undefined, true)}>

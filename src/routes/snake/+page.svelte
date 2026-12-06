@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Game } from "./components";
-	import { Chip, CoinGate } from "../components";
+	import { Token, CoinGate } from "../components";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
 	import { onDestroy, onMount } from "svelte";
@@ -170,7 +170,7 @@
 			highestScore = loadHighestScore();
 			score = 0;
 			pausedThisRun = false;
-			// Another coin (or another free run) and straight back in; the gate shows if the chips ran out.
+			// Another coin (or another free run) and straight back in; the gate shows if the tokens ran out.
 			slot.again(FEE);
 			gameState = slot.waiting ? State.Paused : State.Playing;
 			drawSnake();
@@ -284,7 +284,7 @@
 
 	<div class="relative">
 		<Game highestScore={highestScore} score={score} board={board} headX={snake[0][0]} headY={snake[0][1]} {snake} crashed={gameState === State.End} />
-		<CoinGate {slot} fee={FEE} prize={`${ECONOMY.snake.perApple} chips per apple`} tone="tone-lime" onstart={() => (gameState = State.Playing)} />
+		<CoinGate {slot} fee={FEE} prize={`${ECONOMY.snake.perApple} tokens per apple`} tone="tone-lime" onstart={() => (gameState = State.Playing)} />
 		{#if (gameState === State.Paused && !slot.waiting) || (gameState === State.End && endShown)}
 			<div class="absolute inset-0 z-20 grid place-items-center p-4">
 				<div class="absolute inset-0 bg-ink/70"></div>
@@ -296,10 +296,10 @@
 						<p class="font-pixel-label mt-4 text-[0.55rem] text-neon-yellow">Hi score {highestScore}</p>
 						{#if slot.paid}
 							<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none text-neon-lime">
-								<Chip size={14} class="fill-current" /> +{slot.won ?? 0} chips
+								<Token size={14} class="fill-current" /> +{slot.won ?? 0} tokens
 							</p>
 						{:else}
-							<p class="mt-3 text-lg leading-none text-faint">Free play · no chips</p>
+							<p class="mt-3 text-lg leading-none text-faint">Free play · no tokens</p>
 						{/if}
 					{/if}
 					<button type="button" onclick={togglePause} class="arc-btn tone-yellow mt-5">

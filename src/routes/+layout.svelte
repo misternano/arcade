@@ -1,12 +1,14 @@
 <script lang="ts">
 	import "../app.css";
 	import { X, Menu, ChevronLeft, ChevronRight, House, CircleQuestionMark, Trophy } from "@lucide/svelte";
-	import { ChipBadge, Extrude, NavBarGames } from "./components";
+	import { CasinoWarning, TokenBadge, Extrude, NavBarGames } from "./components";
 	import { page } from "$app/state";
-	import { normalizePathname, syncLastGameFromPath } from "#lib/game.ts";
-	import { afterNavigate } from "$app/navigation";
+	import { normalizePathname, syncLastGameFromPath, type GameMeta } from "#lib/game.ts";
+	import { afterNavigate, goto } from "$app/navigation";
 	import { onMount } from "svelte";
 	import { readJsonStorage, STORAGE_KEYS, writeJsonStorage } from "#lib/storage.ts";
+	import { topUpIfLow } from "#lib/wallet.ts";
+	import { casinoConsent, casinoGameAt, setCasinoConsent } from "#lib/casinoConsent.ts";
 	import { achievementToasts, dismissAchievementToast, recordArcadeVisit, unlockGameOpened } from "#lib/achievements.ts";
 	import type { AchievementCategory } from "#lib/achievements.ts";
 	interface Props {
@@ -28,9 +30,16 @@
 
 	const toggleCollapsed = () => setCollapsed(!collapsed);
 
-	afterNavigate(() => close());
+	afterNavigate(() => {
+		close();
+		// Between pages nothing is riding on a round: top up a player who has run low.
+		topUpIfLow();
+	});
+
+	let mounted = $state(false);
 
 	onMount(() => {
+		mounted = true;
 		recordArcadeVisit();
 		const parsed = readJsonStorage<{ collapsed?: boolean } | null>(STORAGE_KEYS.arcade.menu, null);
 		if (typeof parsed?.collapsed === "boolean") collapsed = parsed.collapsed;
@@ -60,7 +69,32 @@
 	};
 
 	const currentPath = $derived(normalizePathname(page.url.pathname));
+	// Casino games wait behind a warning until the player agrees; declining sends them home, where a
+	// note says why and lets them change their answer.
+	const casinoGame = $derived(casinoGameAt(currentPath));
+	let declinedFrom = $state<GameMeta | null>(null);
+	const casinoLocked = $derived(!!casinoGame && (!mounted || $casinoConsent !== "agree"));
+
 	$effect(() => {
+		if (!mounted || !casinoGame || $casinoConsent !== "disagree") return;
+		declinedFrom = casinoGame;
+		void goto("/", { replaceState: true });
+	});
+
+	const agreeCasino = () => {
+		setCasinoConsent("agree");
+		const next = declinedFrom;
+		declinedFrom = null;
+		if (next && !casinoGame) void goto(next.path);
+	};
+	const declineCasino = () => {
+		setCasinoConsent("disagree");
+		if (!casinoGame) declinedFrom = null;
+	};
+
+	$effect(() => {
+		// A casino game only counts as opened (and as the last game played) once the warning is agreed.
+		if (casinoGame && (!mounted || $casinoConsent !== "agree")) return;
 		const game = syncLastGameFromPath(currentPath);
 		if (game) unlockGameOpened(game.slug);
 	});
@@ -139,7 +173,7 @@
 			{/if}
 		</a>
 		<div class={cn("border-b-2 border-line bg-ink/30", collapsed ? "px-1.5 py-2.5" : "px-4 py-3")}>
-			<ChipBadge compact={collapsed} />
+			<TokenBadge compact={collapsed} />
 		</div>
 
 		<nav class="flex-1 overflow-y-auto px-2 pt-4 pb-3" aria-label="Games">
@@ -196,7 +230,7 @@
 				<span class="arc-title tone-pink text-[0.6rem] tracking-[0.25em]">Arcade</span>
 			</a>
 
-			<div class="ml-auto"><ChipBadge compact /></div>
+			<div class="ml-auto"><TokenBadge compact /></div>
 			<button
 				type="button"
 				class="arc-btn arc-btn-ghost tone-cyan px-2.5 py-2"
@@ -228,9 +262,20 @@
 	</div>
 </nav>
 
-<div class="layout" style={`--sidebar-w:${sidebarWidth};`}>
+<div class="layout" style={`--sidebar-w:${sidebarWidth};`} inert={casinoLocked && mounted && $casinoConsent === null}>
 	{@render children?.()}
 </div>
+
+{#if casinoGame && casinoLocked}
+	{#if mounted && $casinoConsent === null}
+		<CasinoWarning mode="ask" game={casinoGame.name} onagree={agreeCasino} ondecline={declineCasino} />
+	{:else}
+		<!-- Hides the game while the answer is read (or while a "no" sends the player home). -->
+		<div class="fixed inset-0 z-40 bg-ink"></div>
+	{/if}
+{:else if declinedFrom && onHome}
+	<CasinoWarning mode="declined" game={declinedFrom.name} onagree={agreeCasino} ondecline={declineCasino} />
+{/if}
 
 {#if $achievementToasts.length}
 	<div

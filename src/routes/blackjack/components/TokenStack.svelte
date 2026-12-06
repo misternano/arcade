@@ -1,11 +1,11 @@
 <script lang="ts">
 	/**
-	 * A bet as stacks of chips on the felt, one stack per denomination. Chips drop onto their stack as
+	 * A bet as stacks of tokens on the felt, one stack per denomination. Tokens drop onto their stack as
 	 * they are added (a bigger bet, a double, winnings), and the whole pile is swept away when it is lost.
 	 */
 	interface Props {
 		amount: number;
-		/** How the round went for this pile: lost chips are swept off, won chips glow. */
+		/** How the round went for this pile: lost tokens are swept off, won tokens glow. */
 		result?: "won" | "lost" | "push" | null;
 	}
 
@@ -24,7 +24,7 @@
 	const MAX_STACKS = 3
 	const MAX_HEIGHT = 10
 
-	/** The fewest chips that make the amount, biggest first, as at most three stacks. */
+	/** The fewest tokens that make the amount, biggest first, as at most three stacks. */
 	const stacks = $derived.by(() => {
 		let left = Math.max(0, Math.floor(amount))
 		const out: { value: number; color: string; count: number }[] = []
@@ -44,7 +44,7 @@
 		{#each stacks as stack (stack.value)}
 			<div class="relative w-[34px]" style={`height: ${18 + stack.count * 5}px`}>
 				{#each { length: stack.count }, i (i)}
-					<span class="chip" style={`--c: ${stack.color}; bottom: ${i * 5}px; --i: ${i}`}></span>
+					<span class="token" style={`--c: ${stack.color}; bottom: ${i * 5}px; --i: ${i}`}></span>
 				{/each}
 			</div>
 		{/each}
@@ -52,7 +52,7 @@
 {/if}
 
 <style>
-	.chip {
+	.token {
 		position: absolute;
 		left: 0;
 		width: 34px;
@@ -67,8 +67,8 @@
 		animation-delay: calc(var(--i) * 40ms);
 	}
 
-	/* The dashed inlay round the chip's face. */
-	.chip::after {
+	/* The dashed inlay round the token's face. */
+	.token::after {
 		content: "";
 		position: absolute;
 		inset: 2px 5px;
@@ -90,11 +90,11 @@
 		}
 	}
 
-	.pile.won .chip {
+	.pile.won .token {
 		filter: drop-shadow(0 0 4px var(--c));
 	}
 
-	/* Lost chips are raked off towards the dealer. */
+	/* Lost tokens are raked off towards the dealer. */
 	.pile.lost {
 		animation: rake 650ms ease-in 250ms both;
 	}
@@ -107,7 +107,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.chip,
+		.token,
 		.pile.lost {
 			animation-duration: 1ms;
 			animation-delay: 0ms;

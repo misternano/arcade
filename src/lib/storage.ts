@@ -4,7 +4,10 @@ type ValueOf<T> = T[keyof T];
 
 export const STORAGE_KEYS = {
 	arcade: {
-		chips: "arcade:chips",
+		tokens: "arcade:tokens",
+		/** Where the balance lived before chips were renamed tokens; read once, to carry it over. */
+		legacyChips: "arcade:chips",
+		casinoConsent: "arcade:casinoConsent",
 		debug: "arcade:debug",
 		lastGame: "arcade:lastGame",
 		menu: "arcade:menu"

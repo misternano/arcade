@@ -3,7 +3,7 @@
 	import { Heart } from "@lucide/svelte"
 	import Scene3D from "#lib/three/Scene3D.svelte"
 	import { NEON } from "#lib/three/overlay.ts"
-	import { Chip, CoinGate, DebugPanel } from "../components"
+	import { Token, CoinGate, DebugPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
@@ -32,7 +32,7 @@
 	let raf = 0
 	let bannerTimer: ReturnType<typeof setTimeout> | undefined
 
-	const earned = (e: Engine) => Math.floor(e.broken / STAKES.bricksPerChip) + e.cleared * STAKES.perLevel
+	const earned = (e: Engine) => Math.floor(e.broken / STAKES.bricksPerToken) + e.cleared * STAKES.perLevel
 
 	// ---------- input ----------
 	const keys = { left: false, right: false }
@@ -268,7 +268,7 @@
 			["speed", Math.round(currentSpeed(engine))],
 			["bricks left", engine.bricks.filter((b) => b.alive).length],
 			["broken", hud.broken],
-			["chips so far", hud.earned],
+			["tokens so far", hud.earned],
 			["3D", solid ? "on" : "off"]
 		] as const
 	})
@@ -325,7 +325,7 @@
 				{#if hud.wide}<span class="text-neon-lime">Wide {hud.wide}s</span>{/if}
 				{#if hud.slow}<span class="text-neon-violet">Slow {hud.slow}s</span>{/if}
 				{#if slot.paid}
-					<span class="flex items-center gap-1 text-neon-yellow" data-earned><Chip size={13} class="fill-current" />+{hud.earned}</span>
+					<span class="flex items-center gap-1 text-neon-yellow" data-earned><Token size={13} class="fill-current" />+{hud.earned}</span>
 				{:else if slot.practice}
 					<span class="text-faint">Free play</span>
 				{/if}
@@ -364,7 +364,7 @@
 				<CoinGate
 					{slot}
 					fee={STAKES.fee}
-					prize={`1 chip per ${STAKES.bricksPerChip} bricks · +${STAKES.perLevel} a level`}
+					prize={`1 token per ${STAKES.bricksPerToken} bricks · +${STAKES.perLevel} a level`}
 					tone="tone-pink"
 				/>
 
@@ -378,10 +378,10 @@
 								<p class="mt-2 text-lg leading-tight text-dim">{hud.broken} bricks · {hud.cleared} {hud.cleared === 1 ? "level" : "levels"}</p>
 								{#if slot.paid}
 									<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none text-neon-lime">
-										<Chip size={14} class="fill-current" /> +{slot.won ?? 0} chips
+										<Token size={14} class="fill-current" /> +{slot.won ?? 0} tokens
 									</p>
 								{:else}
-									<p class="mt-3 text-lg leading-none text-faint">Free play · no chips</p>
+									<p class="mt-3 text-lg leading-none text-faint">Free play · no tokens</p>
 								{/if}
 							{/if}
 							<button type="button" onclick={paused ? togglePause : playAgain} class="arc-btn tone-yellow mt-5">

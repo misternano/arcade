@@ -2,7 +2,7 @@
 	import type { Card, HandValue } from "../lib/util"
 	import { handValue } from "../lib/util"
 	import CardView from "./Card.svelte"
-	import ChipStack from "./ChipStack.svelte"
+	import TokenStack from "./TokenStack.svelte"
 
 	interface Props {
 		title: string;
@@ -16,7 +16,7 @@
 		shownValue?: HandValue | null;
 		/** 0 for the player, 1 for the dealer: the opening deal alternates between them. */
 		seat?: number;
-		/** Chips on this hand's spot, if any. */
+		/** Tokens on this hand's spot, if any. */
 		stake?: number;
 		stakeResult?: "won" | "lost" | "push" | null;
 	}
@@ -75,7 +75,7 @@
 
 		{#if stake > 0}
 			<div class="absolute right-2 bottom-2">
-				<ChipStack amount={stake} result={stakeResult} />
+				<TokenStack amount={stake} result={stakeResult} />
 			</div>
 		{/if}
 	</div>

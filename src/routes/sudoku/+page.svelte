@@ -5,7 +5,7 @@
 	import { onMount, untrack } from "svelte";
 	import { unlockAchievement } from "#lib/achievements.ts";
 	import { debugFlag } from "#lib/debugFlag.svelte.ts";
-	import { Chip, CoinGate, DebugPanel } from "../components";
+	import { Token, CoinGate, DebugPanel } from "../components";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
 
@@ -347,7 +347,7 @@
 						<p class="mt-2 text-2xl leading-none text-phosphor">Grid cleared. Big brain.</p>
 						{#if slot.paid}
 							<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none text-neon-lime">
-								<Chip size={14} class="fill-current" /> +{slot.won ?? 0} chips
+								<Token size={14} class="fill-current" /> +{slot.won ?? 0} tokens
 							</p>
 						{/if}
 						<button class="arc-btn tone-yellow mt-5" onclick={newGame}>Play Again{slot.paid ? ` · ${STAKES.fee}` : ""}</button>

@@ -11,7 +11,7 @@
 		tictactoe: { label: "Tic-Tac-Toe", eyebrow: "Lines & traps", tone: "tone-pink" },
 		sudoku: { label: "Sudoku", eyebrow: "Logic board", tone: "tone-violet" },
 		snake: { label: "Snake", eyebrow: "Score chase", tone: "tone-lime" },
-		blackjack: { label: "Blackjack", eyebrow: "Cards & chips", tone: "tone-orange" },
+		blackjack: { label: "Blackjack", eyebrow: "Cards & tokens", tone: "tone-orange" },
 		minesweeper: { label: "Minesweeper", eyebrow: "Flags & nerve", tone: "tone-cyan" },
 		dotsboxes: { label: "Dots & Boxes", eyebrow: "Lines & chains", tone: "tone-red" },
 		battleship: { label: "Battleship", eyebrow: "Hunt & sink", tone: "tone-blue" },

@@ -25,8 +25,16 @@
 			a: "Each day highlights a different game. It's meant as a quick suggestion, not a competitive event."
 		},
 		{
-			q: "How do chips work?",
-			a: "Chips are play money shared by every game, and they're never real money. Solo games take a few chips to start and pay out when you do well. Blackjack and Horse Racing let you bet them. Free play always costs nothing and pays nothing. If you run low, you can top back up to 500 for free. Chips live in your browser like the rest of your data."
+			q: "How do tokens work?",
+			a: "Tokens are play money shared by every game. They can't be bought, sold or cashed out. Solo games take a few tokens to start and pay out when you do well. Blackjack and Horse Racing let you bet them. Free play always costs nothing and pays nothing. Tokens live in your browser like the rest of your data."
+		},
+		{
+			q: "What happens if I run out of tokens?",
+			a: "Nothing bad. If you're almost out (under 25 tokens), your balance is automatically topped back up to 500 the next time you start a game or open a page. It never happens in the middle of a hand or a race."
+		},
+		{
+			q: "Why do the casino games ask me to agree to a warning?",
+			a: "Blackjack and Horse Racing simulate gambling, so they ask first. If you say no, they stay closed and you'll be taken back home, where you can change your answer any time you try to open one again."
 		},
 		{
 			q: "Why don't some games remember my progress?",

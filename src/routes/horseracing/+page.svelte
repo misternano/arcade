@@ -4,8 +4,8 @@
 	import RaceCanvas from "./components/RaceCanvas.svelte"
 	import { betReturn, form, formatOdds, newCard, run, type Bet, type BetKind, type Card, type Trace } from "./lib/race"
 	import type { RaceView } from "./lib/raceScene"
-	import { Chip, DebugPanel } from "../components"
-	import { chips, earn, spend } from "#lib/wallet.ts"
+	import { Token, DebugPanel } from "../components"
+	import { tokens, earn, spend, topUpIfLow } from "#lib/wallet.ts"
 	import { unlockAchievement } from "#lib/achievements.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
 
@@ -37,6 +37,8 @@
 	const photo = $derived(trace ? trace.times[trace.order[1]!]! - trace.times[trace.order[0]!]! < 0.05 : false)
 
 	const dealCard = () => {
+		// A fresh card has nothing riding on it: the moment to top up a player who has run low.
+		topUpIfLow()
 		const next = newCard()
 		card = next
 		trace = run(next.horses, next.seed, true)
@@ -71,11 +73,11 @@
 		if (!card || !pick || phase !== "betting") return
 		const stake = Math.floor(amount)
 		if (!(stake >= 1)) {
-			error = "Stake at least 1 chip"
+			error = "Stake at least 1 token"
 			return
 		}
 		if (!spend(stake, "Horse Racing bet")) {
-			error = "Not enough chips"
+			error = "Not enough tokens"
 			return
 		}
 		const odds = card.odds[pick.horse]!
@@ -147,7 +149,7 @@
 	})
 
 	const quick = (n: number | "half" | "max") => {
-		const have = $chips
+		const have = $tokens
 		amount = Math.max(1, n === "max" ? have : n === "half" ? Math.floor(have / 2) : n)
 	}
 
@@ -297,7 +299,7 @@
 								class="arc-input tone-yellow w-full px-3 py-1 pr-8 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 								aria-label="Stake"
 							/>
-							<Chip size={16} class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 fill-neon-yellow" />
+							<Token size={16} class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 fill-neon-yellow" />
 						</div>
 						<button type="button" class="arc-btn tone-yellow px-3" onclick={addBet} disabled={!pick}>
 							<Plus size={14} strokeWidth={3} /> Bet
@@ -332,7 +334,7 @@
 						{/each}
 					</ul>
 					<p class="flex items-center justify-between text-lg leading-none text-dim">
-						<span>Staked</span><span class="flex items-center gap-1 tabular-nums text-phosphor"><Chip size={12} class="fill-neon-yellow" />{staked}</span>
+						<span>Staked</span><span class="flex items-center gap-1 tabular-nums text-phosphor"><Token size={12} class="fill-neon-yellow" />{staked}</span>
 					</p>
 				{/if}
 
@@ -346,7 +348,7 @@
 					<div class="mt-auto flex flex-col gap-2 border-t-2 border-line pt-3">
 						{#if bets.length}
 							<p class={`flex items-center justify-center gap-1.5 text-2xl leading-none ${returned ? "text-neon-lime" : "text-neon-red"}`} data-returned={returned}>
-								<Chip size={16} class="fill-current" />
+								<Token size={16} class="fill-current" />
 								{returned ? `+${returned} back` : "No luck this time"}
 							</p>
 						{/if}

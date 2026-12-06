@@ -1,5 +1,5 @@
 /**
- * What each game costs and pays, in chips, in one place so the arcade's economy can be tuned together.
+ * What each game costs and pays, in tokens, in one place so the arcade's economy can be tuned together.
  * A "prize" is everything handed back for a win, the entry fee included: entry 10, prize 30 is +20 net.
  * Local two-player games are free and pay nothing; an online win pays a flat bonus.
  */
@@ -26,7 +26,7 @@ export const ECONOMY = {
 		easy: { fee: 10, prize: 25 },
 		hard: { fee: 30, prize: 100 }
 	} satisfies Record<string, Stakes>,
-	bricks: { fee: 10, bricksPerChip: 4, perLevel: 15 },
+	bricks: { fee: 10, bricksPerToken: 4, perLevel: 15 },
 	/** Paid for beating a real person online; online games have no entry fee. */
 	onlineWin: 20
 } as const

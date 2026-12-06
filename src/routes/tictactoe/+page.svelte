@@ -20,7 +20,7 @@
 	import { incrementAchievementProgress, unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Chip, CoinGate, DebugPanel } from "../components"
+	import { Token, CoinGate, DebugPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { earn } from "#lib/wallet.ts"
@@ -52,7 +52,7 @@
 	const local = $derived(settings.mode === "local")
 	const online = $derived(settings.mode === "online")
 	const cpuSide = $derived<Side>(settings.side === "X" ? "O" : "X")
-	// Chips: a game against the CPU takes an entry fee by level and pays out for a win (or a draw). Two
+	// Tokens: a game against the CPU takes an entry fee by level and pays out for a win (or a draw). Two
 	// players on one screen play free; beating someone online pays a flat bonus.
 	const slot = coinSlot("Tic-Tac-Toe")
 	const stakes = $derived(ECONOMY.tictactoe[settings.level])
@@ -895,7 +895,7 @@
 						{#if (vsCpu && slot.paid) || onlineBonus}
 							{@const got = vsCpu ? (slot.won ?? 0) : onlineBonus}
 							<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
-								<Chip size={14} class="fill-current" /> {got ? `+${got} chips` : `−${stakes.fee} chips`}
+								<Token size={14} class="fill-current" /> {got ? `+${got} tokens` : `−${stakes.fee} tokens`}
 							</p>
 						{/if}
 						<button

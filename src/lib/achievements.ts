@@ -274,7 +274,7 @@ export const ACHIEVEMENTS: Achievement[] = [
 	{
 		id: "blackjack-comeback-kid",
 		title: "Comeback Kid",
-		description: "Drop below 500 chips, then recover above 1,500.",
+		description: "Drop below 500 tokens, then recover above 1,500.",
 		category: "blackjack"
 	},
 	{
@@ -340,19 +340,19 @@ export const ACHIEVEMENTS: Achievement[] = [
 	{
 		id: "blackjack-chips-1500",
 		title: "House Money",
-		description: "Reach 1,500 chips in Blackjack.",
+		description: "Reach 1,500 tokens in Blackjack.",
 		category: "blackjack"
 	},
 	{
 		id: "blackjack-chips-5000",
 		title: "Hot Table",
-		description: "Reach 5,000 chips in Blackjack.",
+		description: "Reach 5,000 tokens in Blackjack.",
 		category: "blackjack"
 	},
 	{
 		id: "blackjack-chips-10000",
 		title: "Whale Mode",
-		description: "Reach 10,000 chips in Blackjack.",
+		description: "Reach 10,000 tokens in Blackjack.",
 		category: "blackjack"
 	},
 	{
@@ -472,7 +472,7 @@ export const ACHIEVEMENTS: Achievement[] = [
 	{
 		id: "horseracing-high-roller",
 		title: "High Roller",
-		description: "Stake 500 chips or more on one race.",
+		description: "Stake 500 tokens or more on one race.",
 		category: "horseracing"
 	},
 	{
@@ -651,10 +651,10 @@ export const unlockSnakeScoreAchievements = (score: number): void => {
 	if (score >= 150) unlockAchievement("snake-centipede-energy");
 };
 
-export const unlockBlackjackChipAchievements = (chips: number): void => {
-	if (chips >= 1500) unlockAchievement("blackjack-chips-1500");
-	if (chips >= 5000) unlockAchievement("blackjack-chips-5000");
-	if (chips >= 10000) unlockAchievement("blackjack-chips-10000");
+export const unlockBlackjackTokenAchievements = (tokens: number): void => {
+	if (tokens >= 1500) unlockAchievement("blackjack-chips-1500");
+	if (tokens >= 5000) unlockAchievement("blackjack-chips-5000");
+	if (tokens >= 10000) unlockAchievement("blackjack-chips-10000");
 };
 
 export const incrementAchievementProgress = (id: string, target: number, achievementId: string): number => {

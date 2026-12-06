@@ -33,10 +33,10 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Chip, DebugPanel, RoomPanel } from "../components"
+	import { Token, DebugPanel, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
-	import { chips, earn } from "#lib/wallet.ts"
+	import { tokens, earn, topUpIfLow } from "#lib/wallet.ts"
 
 	type Player = 0 | 1
 	type Mode = "cpu" | "local" | "online"
@@ -190,17 +190,18 @@
 		shuffled = false
 	}
 
-	// Chips: against the CPU, placing ships is free and "Start battle" takes the entry fee (by level); a
+	// Tokens: against the CPU, placing ships is free and "Start battle" takes the entry fee (by level); a
 	// win pays the prize, and leaving a battle part-way loses the stake. Hot-seat games are free; beating
 	// someone online pays a flat bonus.
 	const slot = coinSlot("Battleship")
 	const stakes = $derived(ECONOMY.battleship[settings.level])
-	const canAffordFee = $derived($chips >= stakes.fee)
+	const canAffordFee = $derived($tokens >= stakes.fee)
 	let onlineBonus = $state(0)
 
 	const newGame = (change?: Partial<Settings>, alternate = false) => {
 		slot.settle(0)
 		slot.reset()
+		topUpIfLow()
 		onlineBonus = 0
 		if (change) {
 			if (change.mode && change.mode !== "online") room.leave()
@@ -619,7 +620,7 @@
 						{online
 							? fleetSent ? "Fleet ready" : "Ready"
 							: settings.mode === "cpu"
-								? `Start battle · ${stakes.fee} chips`
+								? `Start battle · ${stakes.fee} tokens`
 								: placer === 0 ? "Done — pass to Player 2" : "Done — start battle"}
 					</button>
 					{#if settings.mode === "cpu"}
@@ -656,7 +657,7 @@
 									{#if (settings.mode === "cpu" && slot.paid) || onlineBonus}
 										{@const got = settings.mode === "cpu" ? (slot.won ?? 0) : onlineBonus}
 										<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
-											<Chip size={14} class="fill-current" /> {got ? `+${got} chips` : `−${stakes.fee} chips`}
+											<Token size={14} class="fill-current" /> {got ? `+${got} tokens` : `−${stakes.fee} tokens`}
 										</p>
 									{/if}
 									<button type="button" class="arc-btn tone-yellow mt-5" onclick={() => newGame(undefined, true)}>Play Again</button>

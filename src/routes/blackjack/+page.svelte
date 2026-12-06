@@ -2,20 +2,20 @@
 	import { onDestroy, onMount, untrack } from "svelte"
 	import { get } from "svelte/store"
 	import { Hand } from "./components"
-	import { Chip } from "../components"
+	import { Token } from "../components"
 	import { createBlackjackStore, handValue, outcomeMessage, isTenValue, type GameRules, type GameState, type Outcome } from "./lib/util"
 	import { HandCoins } from "@lucide/svelte"
-	import { balance, chips as wallet, claimRefill, earn, REFILL_TO, spend } from "#lib/wallet.ts";
+	import { balance, tokens as wallet, earn, spend, TOP_UP_TO, topUpIfLow } from "#lib/wallet.ts";
 	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
-	import { incrementAchievementProgress, markAchievementProgress, readAchievementProgress, unlockAchievement, unlockBlackjackChipAchievements } from "#lib/achievements.ts";
+	import { incrementAchievementProgress, markAchievementProgress, readAchievementProgress, unlockAchievement, unlockBlackjackTokenAchievements } from "#lib/achievements.ts";
 
 	onMount(() => {
 		stopDebug = watchDebugFlag("blackjack", (next) => {
 			if (next !== debug) debug = next;
 		});
-		// The bankroll is the arcade-wide chip balance.
-		const stopWallet = wallet.subscribe((n) => (chips = n))
-		bet = Math.max(1, Math.min(bet, chips || 1))
+		// The bankroll is the arcade-wide token balance.
+		const stopWallet = wallet.subscribe((n) => (tokens = n))
+		bet = Math.max(1, Math.min(bet, tokens || 1))
 		console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem;width:100%;");
 		return stopWallet
 	})
@@ -34,18 +34,18 @@
 	const stateStore = bj.state
 	const rulesStore = bj.rules
 	const playerHandValues = bj.playerHandValues
-	const refillIfBroke = (): boolean => {
-		if (balance() > 0) return false
-		claimRefill()
-		afterChipsChange()
-		bet = Math.min(bet, REFILL_TO, MAX_TOTAL_BET)
-		shimmerChips()
+	/** Before a deal, a player who has run low is topped up for free (nothing is on the table yet). */
+	const topUpBeforeDeal = (): boolean => {
+		if (!topUpIfLow()) return false
+		afterTokensChange()
+		bet = Math.min(bet, TOP_UP_TO, MAX_TOTAL_BET)
+		shimmerTokens()
 		return true
 	}
 
 	let rules = $state<GameRules>(get(rulesStore))
 
-	let chips = $state(1000)
+	let tokens = $state(1000)
 	let bet = $state(10)
 	let bets = $state<number[]>([])
 	let settled = $state(false)
@@ -55,25 +55,25 @@
 
 	let lastPayout = $state(0)
 
-	let chipShimmerId = $state(0)
+	let tokenShimmerId = $state(0)
 	let betShimmerId = $state(0)
-	let chipDeltaTextId = $state(0)
-	let lastChipDelta = $state(0)
+	let tokenDeltaTextId = $state(0)
+	let lastTokenDelta = $state(0)
 	let blackjackWinStreak = $state(0)
 	let doubledThisRound = $state(false)
 	let stoodOn17ThisRound = $state(false)
 
-	/** Chip achievements, checked whenever a hand moves the balance. */
-	const afterChipsChange = () => {
-		const chips = balance()
-		if (chips < 500) markAchievementProgress("blackjack-dipped-below-500")
-		if (chips >= 1500 && readAchievementProgress("blackjack-dipped-below-500", false)) unlockAchievement("blackjack-comeback-kid")
-		unlockBlackjackChipAchievements(chips)
+	/** Token achievements, checked whenever a hand moves the balance. */
+	const afterTokensChange = () => {
+		const tokens = balance()
+		if (tokens < 500) markAchievementProgress("blackjack-dipped-below-500")
+		if (tokens >= 1500 && readAchievementProgress("blackjack-dipped-below-500", false)) unlockAchievement("blackjack-comeback-kid")
+		unlockBlackjackTokenAchievements(tokens)
 	}
 
-	const shimmerChips = () => {
-		chipShimmerId++
-		chipDeltaTextId++
+	const shimmerTokens = () => {
+		tokenShimmerId++
+		tokenDeltaTextId++
 	}
 
 	const shimmerBet = () => {
@@ -123,7 +123,7 @@
 		!gs.doubled[gs.activeHand] &&
 		cur.length === 2 &&
 		add > 0 &&
-		chips >= add)
+		tokens >= add)
 
 	let canSplit =
 		$derived(canPlay &&
@@ -135,28 +135,28 @@
 				isTenValue(cur[0].rank) &&
 				isTenValue(cur[1].rank))) &&
 		totalBet + add <= MAX_TOTAL_BET &&
-		chips >= add)
+		tokens >= add)
 
 	const startRound = () => {
 		if (!canDeal) return
 		dealerToken++
 
-		if (refillIfBroke()) {
-			gs = { ...gs, message: `Out of chips — refilled to ${REFILL_TO}` }
+		if (topUpBeforeDeal()) {
+			gs = { ...gs, message: `Running low, so you've been topped up to ${TOP_UP_TO} tokens` }
 			return
 		}
 
-		const b = clamp(bet, 1, Math.min(MAX_TOTAL_BET, chips))
+		const b = clamp(bet, 1, Math.min(MAX_TOTAL_BET, tokens))
 		bet = b
 		if (!spend(b, "Blackjack bet")) return
-		afterChipsChange()
+		afterTokensChange()
 		bets = [b]
 
 		settled = false
 		doubledThisRound = false
 		stoodOn17ThisRound = false
 		lastPayout = 0
-		lastChipDelta = 0
+		lastTokenDelta = 0
 		roundId++
 
 		bj.dispatch({ type: "deal" })
@@ -169,7 +169,7 @@
 		bets = []
 		settled = false
 		lastPayout = 0
-		lastChipDelta = 0
+		lastTokenDelta = 0
 	}
 
 	const doHit = () => {
@@ -186,7 +186,7 @@
 		dealerToken++
 
 		if (!spend(add, "Blackjack split")) return
-		afterChipsChange()
+		afterTokensChange()
 		bets = bets.slice()
 		bets.splice(gs.activeHand + 1, 0, add)
 
@@ -198,7 +198,7 @@
 		dealerToken++
 
 		if (!spend(add, "Blackjack double")) return
-		afterChipsChange()
+		afterTokensChange()
 		bets = bets.slice()
 		bets[gs.activeHand] = add * 2
 		doubledThisRound = true
@@ -223,9 +223,9 @@
 		else if (outcome === "player_win" || outcome === "dealer_bust") payout = totalBet * 2
 
 		lastPayout = payout - totalBet
-		lastChipDelta = lastPayout
+		lastTokenDelta = lastPayout
 
-		shimmerChips()
+		shimmerTokens()
 		shimmerBet()
 
 		if (outcome === "player_blackjack") unlockAchievement("blackjack-natural")
@@ -241,11 +241,11 @@
 			blackjackWinStreak = 0
 		}
 		earn(payout, "Blackjack")
-		afterChipsChange()
+		afterTokensChange()
 		settled = true
 	}
 
-	let maxBet = $derived(Math.min(MAX_TOTAL_BET, chips))
+	let maxBet = $derived(Math.min(MAX_TOTAL_BET, tokens))
 
 	const setBetSafe = (n: number) => {
 		const next = clamp(Math.floor(n || 0), 1, Math.max(1, maxBet))
@@ -270,7 +270,7 @@
 					isTenValue(cur[0].rank) &&
 					isTenValue(cur[1].rank))))
 	let reqBetCap = $derived(totalBet + add <= MAX_TOTAL_BET)
-	let reqChips = $derived(chips >= add)
+	let reqTokens = $derived(tokens >= add)
 
 	// Handling debug menu
 	let debug = $state(false)
@@ -280,7 +280,7 @@
 		stopDebug?.();
 	});
 
-	// The chips on each hand's spot: the bet being lined up before a deal, the stake while playing, and the
+	// The tokens on each hand's spot: the bet being lined up before a deal, the stake while playing, and the
 	// stake plus winnings once a round is won.
 	let stakeResult = $derived.by((): "won" | "lost" | "push" | null => {
 		const o = gs.outcome
@@ -309,7 +309,7 @@
 		<div class="flex justify-between"><span class="text-dim">hand has 2 cards</span><span>{String(reqTwoCards)} (len {cur.length})</span></div>
 		<div class="flex justify-between"><span class="text-dim">pair matches</span><span>{String(reqPair)}</span></div>
 		<div class="flex justify-between"><span class="text-dim">totalBet + add ≤ {MAX_TOTAL_BET}</span><span>{String(reqBetCap)} ({totalBet + add})</span></div>
-		<div class="flex justify-between"><span class="text-dim">chips ≥ add</span><span>{String(reqChips)} ({chips} ≥ {add})</span></div>
+		<div class="flex justify-between"><span class="text-dim">tokens ≥ add</span><span>{String(reqTokens)} ({tokens} ≥ {add})</span></div>
 		<div class="flex justify-between"><span class="text-dim">shoe remaining</span><span>{gs.shoe.length}</span></div>
 		<div class="flex justify-between"><span class="text-dim">discard</span><span>{gs.discard.length}</span></div>
 		<button class="arc-btn tone-yellow mt-2 w-full" onclick={doReset}>Reset</button>
@@ -318,7 +318,7 @@
 
 <main class="min-h-screen px-4 pt-28 pb-16 sm:px-5 md:pt-14">
 	<header class="mb-8 text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Cards &amp; chips</p>
+		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Cards &amp; tokens</p>
 		<h1 class="arc-title tone-orange mt-4 text-3xl sm:text-5xl">Blackjack</h1>
 	</header>
 
@@ -334,23 +334,23 @@
 
 			<div class="flex items-center gap-2">
 				<div class="relative flex items-center">
-					{#key chipShimmerId}
-						<div class={`chipShimmer arc-chip tone-yellow ${lastChipDelta >= 0 ? "win" : "lose"}`}>
-							<Chip size={12} class="fill-current" /> Bankroll: {chips}
+					{#key tokenShimmerId}
+						<div class={`tokenShimmer arc-chip tone-yellow ${lastTokenDelta >= 0 ? "win" : "lose"}`}>
+							<Token size={12} class="fill-current" /> Bankroll: {tokens}
 						</div>
 					{/key}
 
-					{#if gs.round === "done" && lastChipDelta !== 0}
-						{#key chipDeltaTextId}
-							<div class={`chipDelta payoutPop absolute -top-4 -right-2 ${lastChipDelta > 0 ? "pos" : "neg"}`}>
-								{lastChipDelta > 0 ? "+" : "-"}{Math.abs(lastChipDelta)}
+					{#if gs.round === "done" && lastTokenDelta !== 0}
+						{#key tokenDeltaTextId}
+							<div class={`tokenDelta payoutPop absolute -top-4 -right-2 ${lastTokenDelta > 0 ? "pos" : "neg"}`}>
+								{lastTokenDelta > 0 ? "+" : "-"}{Math.abs(lastTokenDelta)}
 							</div>
 						{/key}
 					{/if}
 				</div>
 
 				{#key betShimmerId}
-					<div class="chipShimmer neutral arc-chip tone-orange">
+					<div class="tokenShimmer neutral arc-chip tone-orange">
 						<HandCoins size={12} strokeWidth={2.5} /> Bet: {bet}
 					</div>
 				{/key}
@@ -382,7 +382,7 @@
 							aria-label="Bet amount"
 						/>
 						<div class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-neon-yellow">
-							<Chip size={16} class="fill-current" />
+							<Token size={16} class="fill-current" />
 						</div>
 					</div>
 					<button class="arc-btn arc-btn-ghost tone-lime px-2.5" onclick={() => bumpBet(1)} disabled={!canDeal} aria-label="Increase bet by 1">+1</button>
@@ -398,7 +398,7 @@
 					</div>
 
 					<p class="flex items-center gap-1.5 text-lg leading-none text-dim">
-						Max bet <Chip size={13} class="fill-neon-yellow" /><span class="text-neon-yellow">{maxBet}</span>
+						Max bet <Token size={13} class="fill-neon-yellow" /><span class="text-neon-yellow">{maxBet}</span>
 					</p>
 				</div>
 			</div>
@@ -433,13 +433,13 @@
 </main>
 
 <style>
-	.chipShimmer {
+	.tokenShimmer {
 		position: relative;
 		overflow: hidden;
 		isolation: isolate;
 	}
 
-	.chipShimmer::after {
+	.tokenShimmer::after {
 		content: "";
 		position: absolute;
 		top: 0;
@@ -451,15 +451,15 @@
 		animation: shimmerSweep 900ms ease-out 1;
 	}
 
-	.chipShimmer.win::after {
+	.tokenShimmer.win::after {
 		background: linear-gradient(110deg, transparent 0%, rgba(52, 211, 153, 0.35) 50%, transparent 100%);
 	}
 
-	.chipShimmer.lose::after {
+	.tokenShimmer.lose::after {
 		background: linear-gradient(110deg, transparent 0%, rgba(244, 63, 94, 0.35) 50%, transparent 100%);
 	}
 
-	.chipShimmer.neutral::after {
+	.tokenShimmer.neutral::after {
 		background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.18) 50%, transparent 100%);
 	}
 
@@ -472,7 +472,7 @@
 		}
 	}
 
-	.chipDelta {
+	.tokenDelta {
 		font-family: var(--font-pixel);
 		font-size: 0.55rem;
 		line-height: 1;
@@ -481,14 +481,14 @@
 		background: var(--color-ink);
 	}
 
-	.chipDelta.pos {
+	.tokenDelta.pos {
 		color: var(--color-neon-lime);
 	}
-	.chipDelta.neg {
+	.tokenDelta.neg {
 		color: var(--color-neon-red);
 	}
 
-	@keyframes chipDeltaPop {
+	@keyframes tokenDeltaPop {
 		0% {
 			transform: translateY(6px) scale(0.9);
 			opacity: 0;
@@ -502,8 +502,8 @@
 			opacity: 1;
 		}
 	}
-	.chipDelta {
-		animation: chipDeltaPop 320ms ease-out 1;
+	.tokenDelta {
+		animation: tokenDeltaPop 320ms ease-out 1;
 	}
 
 	@keyframes enableTick {
