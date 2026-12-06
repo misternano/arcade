@@ -14,7 +14,7 @@
 	} from "./lib/protocol"
 	import { Icon } from "./components"
 	import { onDestroy, onMount, tick, untrack } from "svelte"
-	import { ArrowBigRight, ChevronDown, LoaderCircle } from "@lucide/svelte"
+	import { ArrowBigRight, Circle, Copy, Crown, LoaderCircle, X } from "@lucide/svelte"
 	import { browser } from "$app/env"
 	import { incrementAchievementProgress, unlockAchievement } from "#lib/achievements.ts"
 
@@ -277,11 +277,7 @@
 		sendCursorLeave()
 	}
 
-	const cursorDotClass = (mark: "X" | "O") =>
-		mark === "X" ? "bg-rose-400 shadow-rose-400/60" : "bg-emerald-400 shadow-emerald-400/60"
-
-	const cursorBadgeClass = (mark: "X" | "O") =>
-		mark === "X" ? "bg-rose-500/80 ring-rose-300/50" : "bg-emerald-500/80 ring-emerald-300/50"
+	const markTone = (mark: "X" | "O") => (mark === "X" ? "tone-pink" : "tone-cyan")
 
 	// ----------------------------
 	// WebSocket
@@ -560,266 +556,200 @@
 	))
 	let me = $derived(youAre ? players.find((p) => p.mark === youAre)?.name ?? userName : userName)
 	let opponent = $derived(youAre ? players.find((p) => p.mark !== youAre)?.name : undefined)
+	const nameFor = (mark: "X" | "O") =>
+		players.find((p) => p.mark === mark)?.name ?? (roomCode ? (youAre === mark ? userName : "Waiting…") : `Player ${mark}`)
 </script>
 
 
-<header class="relative mt-32 md:mt-0">
-	<h1 class="flex flex-row gap-1 w-fit mx-auto font-impact font-medium text-4xl text-center my-16">
-		<span class="-rotate-3 bg-linear-to-b from-rose-300 to-rose-400 bg-clip-text text-transparent">Tic</span>-<span class="rotate-1 bg-linear-to-b from-emerald-300 to-emerald-400 bg-clip-text text-transparent">Tac</span>-<span class="-rotate-2 bg-linear-to-b from-sky-300 to-sky-400 bg-clip-text text-transparent">Toe</span>
-	</h1>
+<main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
+	<header class="mx-auto mb-10 max-w-5xl text-center">
+		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {roomCode ? `Room ${roomCode}` : "Local versus"}</p>
+		<h1 class="arc-title tone-pink mt-4 text-3xl sm:text-5xl">Tic-Tac-Toe</h1>
+	</header>
 
-	{#if gameState === State.Won}
-		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium bg-linear-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent">
-			<h2 class="text-9xl font-impact">{winner} WON</h2>
-		</div>
-	{/if}
-
-	{#if gameState === State.Draw}
-		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium bg-linear-to-b from-neutral-500/75 to-neutral-900 bg-clip-text text-transparent">
-			<h2 class="text-9xl font-impact">DRAW</h2>
-		</div>
-	{/if}
-</header>
-
-<div class="grid lg:grid-cols-3">
-	<div class="hidden lg:block justify-self-center my-auto relative">
-		{#if gameState === State.Won}
-			{#if winner === Move.X}
-				<svg xmlns="http://www.w3.org/2000/svg" class="z-10 crown stroke-amber-500 absolute -top-6 left-2 -rotate-12" width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14" />
-				</svg>
-				<svg xmlns="http://www.w3.org/2000/svg" class="winner" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<path d="M18 6 6 18" /><path d="m6 6 12 12" />
-				</svg>
-			{:else}
-				<svg xmlns="http://www.w3.org/2000/svg" class="loser" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<path d="M18 6 6 18" /><path d="m6 6 12 12" />
-				</svg>
+	{#snippet playerCard(mark: "X" | "O")}
+		{@const isWinner = gameState === State.Won && winner === mark}
+		{@const isLoser = gameState === State.Won && winner !== mark}
+		{@const isTurn = gameState === State.Playing && turn === mark}
+		<div
+			class={`arc-panel relative flex flex-col items-center gap-2 p-3 text-center transition-opacity lg:w-56 lg:p-5 ${isTurn || isWinner ? markTone(mark) : ""} ${isLoser ? "opacity-50" : ""}`}
+		>
+			{#if isWinner}
+				<span class="absolute -top-5 text-neon-yellow arc-glow" aria-hidden="true"><Crown size={34} strokeWidth={2.5} class="fill-neon-yellow/30" /></span>
 			{/if}
-		{/if}
+			<span class={`arc-glow ${mark === "X" ? "text-neon-pink" : "text-neon-cyan"}`}>
+				{#if mark === "X"}
+					<X class="size-12 lg:size-32" strokeWidth={2.75} />
+				{:else}
+					<Circle class="size-12 lg:size-32" strokeWidth={2.75} />
+				{/if}
+			</span>
+			<span class="w-full truncate text-xl leading-tight text-phosphor">{nameFor(mark)}</span>
+			<span class="flex flex-wrap items-center justify-center gap-1.5">
+				{#if youAre === mark}<span class="arc-chip tone-yellow">You</span>{/if}
+				{#if isWinner}
+					<span class="arc-chip tone-yellow">Winner</span>
+				{:else if isLoser}
+					<span class="arc-chip tone-red">K.O.</span>
+				{:else if gameState === State.Draw}
+					<span class="arc-chip">Draw</span>
+				{:else if isTurn}
+					<span class="arc-chip animate-blink">▶ Turn</span>
+				{:else}
+					<span class="arc-chip opacity-0" aria-hidden="true">Wait</span>
+				{/if}
+			</span>
+		</div>
+	{/snippet}
 
-		{#if gameState === State.Draw}
-			<svg xmlns="http://www.w3.org/2000/svg" class="loser" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-				<path d="M18 6 6 18" /><path d="m6 6 12 12" />
-			</svg>
-		{/if}
+	<div class="mx-auto grid max-w-5xl grid-cols-2 items-center gap-5 lg:grid-cols-[1fr_auto_1fr] lg:gap-10">
+		<div class="lg:justify-self-end">{@render playerCard("X")}</div>
 
-		{#if gameState === State.Playing}
-			{#if turn === Move.X}
-				<div class="absolute right-0 rotate-45"><ChevronDown size="50" class="animate-bounce" /></div>
-				<svg xmlns="http://www.w3.org/2000/svg" class="turn" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<path d="M18 6 6 18" /><path d="m6 6 12 12" />
-				</svg>
-			{:else}
-				<svg xmlns="http://www.w3.org/2000/svg" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<path d="M18 6 6 18" /><path d="m6 6 12 12" />
-				</svg>
-			{/if}
-		{/if}
-	</div>
-
-	<div
-		class="relative w-fit mx-auto grid grid-cols-3 grid-rows-3 gap-0.5 bg-[#171717] border border-white rounded-xl overflow-hidden"
-		bind:this={boardEl}
-		role="presentation"
-		onpointermove={onBoardPointerMove}
-		onpointerleave={onBoardPointerLeave}
-	>
-		{#each board as row, r}
-			{#each row as col, c}
-				<div
-					data-rc={`${r}:${c}`}
-					style={`--win-delay:${winDelayMs(r, c)}ms;`}
-					class={`tile relative h-[100px] p-2 flex justify-center items-center aspect-square transition
-						${gameState === State.Won && isWinningCell(r, c) ? "bg-amber-200/70 win-tile" : gameState === State.Won ? "bg-neutral-400/60 dim-tile" : "bg-neutral-400"}`}
-				>
-					{#if gameState === State.Won && isWinningCell(r, c)}
-						<div class="absolute inset-1 rounded-md ring-4 ring-amber-400 shadow-lg shadow-amber-400/30 pointer-events-none win-ring"></div>
-					{/if}
-
-					{#if col !== Move.Empty}
-						<Icon move={col} />
-					{:else if gameState === State.Playing}
-						<button
-							type="button"
-							onclick={() => sendMove(r, c)}
-							disabled={Boolean(roomCode && youAre && !yourTurn)}
-							aria-disabled={Boolean(roomCode && youAre && !yourTurn)}
-							class={`h-full w-full rounded-md hover:bg-slate-500/50 focus-visible:bg-slate-500/50 hover:shadow-lg focus-visible:shadow-lg hover:border focus-visible:border focus-visible:ring-0 border-slate-800/50 animate-pulse
-								${roomCode && youAre && !yourTurn ? "opacity-60 cursor-not-allowed" : ""}`}
-						>
-							<span class="hidden">ROW {r + 1} :: COL {c + 1}</span>
-						</button>
-					{/if}
-				</div>
+		<div
+			class="arc-panel relative col-span-2 row-start-2 mx-auto grid w-fit grid-cols-3 grid-rows-3 gap-2 p-3 lg:col-span-1 lg:col-start-2 lg:row-start-1"
+			bind:this={boardEl}
+			role="presentation"
+			onpointermove={onBoardPointerMove}
+			onpointerleave={onBoardPointerLeave}
+		>
+			{#each board as row, r}
+				{#each row as col, c}
+					<div
+						data-rc={`${r}:${c}`}
+						style={`--win-delay:${winDelayMs(r, c)}ms;`}
+						class={`tile relative grid size-24 place-items-center border-2 sm:size-28
+							${gameState === State.Won && isWinningCell(r, c)
+								? "win-tile border-neon-yellow bg-neon-yellow/15"
+								: gameState === State.Won
+									? "border-line bg-ink opacity-50"
+									: "border-line bg-ink shadow-[inset_3px_3px_0_0_rgb(0_0_0/0.6)]"}`}
+					>
+						{#if col !== Move.Empty}
+							<Icon move={col} />
+						{:else if gameState === State.Playing}
+							{@const locked = Boolean(roomCode && youAre && !yourTurn)}
+							<button
+								type="button"
+								onclick={() => sendMove(r, c)}
+								disabled={locked}
+								aria-disabled={locked}
+								class={`group grid h-full w-full place-items-center transition-colors
+									${locked ? "cursor-not-allowed" : `hover:bg-(--tone)/10 focus-visible:bg-(--tone)/10 ${markTone(turn === Move.X ? "X" : "O")}`}`}
+							>
+								{#if !locked}
+									<span class="text-(--tone) opacity-0 group-hover:opacity-35 group-focus-visible:opacity-35" aria-hidden="true">
+										{#if turn === Move.X}<X class="size-16 sm:size-20" strokeWidth={2.75} />{:else}<Circle class="size-14 sm:size-16" strokeWidth={2.75} />{/if}
+									</span>
+								{/if}
+								<span class="hidden">ROW {r + 1} :: COL {c + 1}</span>
+							</button>
+						{/if}
+					</div>
+				{/each}
 			{/each}
-		{/each}
 
-		{#if showWinLine}
-			<svg class="winline" aria-hidden="true">
-				<line x1={winLine.x1} y1={winLine.y1} x2={winLine.x2} y2={winLine.y2} class="winline-stroke" />
-			</svg>
-		{/if}
+			{#if showWinLine}
+				<svg class="winline" aria-hidden="true">
+					<line x1={winLine.x1} y1={winLine.y1} x2={winLine.x2} y2={winLine.y2} class="winline-stroke" />
+				</svg>
+			{/if}
 
-		{#if opponentCursor}
-			<div class="absolute inset-0 pointer-events-none" aria-hidden="true">
-				<div
-					class="absolute flex items-center gap-2"
-					style={`left:${opponentCursor.x * 100}%; top:${opponentCursor.y * 100}%; transform:translate(0,-50%);`}
-				>
-					<div class={`h-2.5 w-2.5 rounded-full shadow-sm ${cursorDotClass(opponentCursor.mark)}`}></div>
-					<div class="flex items-center gap-1 px-2 py-1 rounded-md bg-neutral-800/50 text-white text-xs whitespace-nowrap">
-						<span
-							class={`inline-flex items-center justify-center h-4 min-w-4 px-1 rounded-sm text-[10px] font-bold ring-1 ${cursorBadgeClass(opponentCursor.mark)}`}
-						>
-							{opponentCursor.mark}
-						</span>
-						<span>{opponentCursor.name}</span>
+			{#if opponentCursor}
+				<div class="pointer-events-none absolute inset-0 z-40" aria-hidden="true">
+					<div
+						class={`absolute flex items-center gap-1.5 ${markTone(opponentCursor.mark)}`}
+						style={`left:${opponentCursor.x * 100}%; top:${opponentCursor.y * 100}%; transform:translate(-5px,-50%);`}
+					>
+						<div class="size-2.5 border-2 border-black bg-(--tone)" data-cursor-dot></div>
+						<div class="flex items-center gap-1.5 border-2 border-black bg-ink/85 px-1.5 py-0.5 text-base leading-none whitespace-nowrap text-phosphor">
+							<span class="font-pixel text-[0.5rem] text-(--tone)">{opponentCursor.mark}</span>
+							<span>{opponentCursor.name}</span>
+						</div>
 					</div>
 				</div>
-			</div>
-		{/if}
+			{/if}
 
-		{#if gameState !== State.Playing}
-			<div class="absolute inset-0 flex items-center justify-center">
-				<div class="absolute inset-0 bg-black/50 rounded-xl"></div>
-				<div class="relative z-10 w-[min(28rem,90vw)] rounded-xl bg-neutral-950/80 ring-1 ring-neutral-700 p-6 text-center">
-					<div class="font-impact text-4xl">
-						In your face!
-					</div>
-					<div class="mt-5 flex items-center justify-center gap-3">
+			{#if gameState !== State.Playing}
+				<div class="absolute inset-0 z-50 grid place-items-center p-3">
+					<div class="absolute inset-0 bg-ink/70"></div>
+					<div class={`arc-panel animate-pop-in relative w-full p-5 text-center ${gameState === State.Won ? (winner === Move.X ? "tone-pink" : "tone-cyan") : "tone-violet"}`}>
+						<h2 class="arc-title text-xl text-(--tone) sm:text-2xl">{gameState === State.Won ? `${winner} wins` : "Draw"}</h2>
+						<p class="mt-2 text-2xl leading-none text-phosphor">{gameState === State.Won ? "In your face!" : "Nobody blinks."}</p>
 						<button
 							type="button"
 							onclick={sendReset}
 							disabled={awaitingStateAfterReset}
-							class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
+							class="arc-btn tone-yellow mt-5"
 						>
 							Play Again
 						</button>
 					</div>
 				</div>
-			</div>
-		{/if}
-	</div>
-
-	<div class="hidden lg:block justify-self-center my-auto relative">
-		{#if gameState === State.Won}
-			{#if winner === Move.O}
-				<svg xmlns="http://www.w3.org/2000/svg" class="z-10 crown stroke-amber-500 absolute -top-8 right-2 rotate-12" width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14" />
-				</svg>
-				<svg xmlns="http://www.w3.org/2000/svg" class="winner" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<circle cx="12" cy="12" r="10" />
-				</svg>
-			{:else}
-				<svg xmlns="http://www.w3.org/2000/svg" class="loser" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<circle cx="12" cy="12" r="10" />
-				</svg>
 			{/if}
-		{/if}
-
-		{#if gameState === State.Draw}
-			<svg xmlns="http://www.w3.org/2000/svg" class="loser" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-				<circle cx="12" cy="12" r="10" />
-			</svg>
-		{/if}
-
-		{#if gameState === State.Playing}
-			{#if turn === Move.O}
-				<div class="absolute -rotate-45"><ChevronDown size="50" class="animate-bounce" /></div>
-				<svg xmlns="http://www.w3.org/2000/svg" class="turn" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<circle cx="12" cy="12" r="10" />
-				</svg>
-			{:else}
-				<svg xmlns="http://www.w3.org/2000/svg" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<circle cx="12" cy="12" r="10" />
-				</svg>
-			{/if}
-		{/if}
-	</div>
-</div>
-
-<div class="w-[50%] mx-auto mt-10 flex flex-col gap-3">
-	<div class="flex flex-col flex-wrap items-center gap-3">
-		<div class="flex flex-row gap-1 text-sm text-neutral-300">
-			<div class="font-semibold">{me}</div>
-			<div class="text-neutral-400">{opponent ? `vs ${opponent}` : "Waiting for opponent…"}</div>
 		</div>
-		<div class="flex flex-col lg:flex-row items-center justify-center gap-2">
+
+		<div class="lg:justify-self-start">{@render playerCard("O")}</div>
+	</div>
+
+	<section class="arc-panel tone-pink mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-5" aria-label="Online play">
+		<p class="text-center text-xl leading-tight text-dim">
+			<span class="text-phosphor">{me}</span>
+			<span>{opponent ? `vs ${opponent}` : "Waiting for opponent…"}</span>
+		</p>
+		<div class="flex flex-col flex-wrap items-center justify-center gap-4 sm:flex-row">
 			<button
-				class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
+				class={roomCode ? "arc-btn arc-btn-ghost" : "arc-btn"}
 				onclick={async (e) => {
 					e.preventDefault()
 					if (!roomCode) await createRoom()
 					else await copyRoomCode()
 				}}
 				disabled={!connected && ws?.readyState === WS_CONNECTING}
+				title={roomCode ? "Copy room code" : undefined}
 			>
 				{#if roomCode}
-					<span class="tracking-[0.25em] uppercase font-mono">{roomCode}</span>
+					<span class="text-sm tracking-[0.3em]" data-room-code>{roomCode}</span>
+					<Copy size={14} strokeWidth={2.5} />
 				{:else}
 					{#if ws?.readyState === WS_CONNECTING}
-						<LoaderCircle size="16" class="animate-spin" />
+						<LoaderCircle size="14" class="animate-spin" />
 					{/if}
 					Create Room
 				{/if}
 			</button>
-			<div class={`${roomCode && "hidden"} my-3 w-3/4 lg:w-fit flex items-center gap-2`}>
-				<div class="flex-1 border-t border-slate-300/70"></div>
-					<span class="shrink-0 text-xs font-semibold uppercase tracking-widest text-slate-500 dark:text-slate-300/70">
-                        OR
-                    </span>
-				<div class="flex-1 border-t border-slate-300/70"></div>
-			</div>
-			<div class={`${roomCode && "hidden"} flex items-stretch gap-2`}>
-				<input
-					class="w-44 px-3 py-2 rounded-md bg-neutral-800 text-white outline-hidden ring-1 ring-neutral-700 focus:ring-2 focus:ring-indigo-400 tracking-[0.35em] text-center uppercase"
-					placeholder="CODE"
-					value={joinCode}
-					oninput={onJoinInput}
-					maxlength="6"
-					autocomplete="off"
-					autocapitalize="characters"
-					spellcheck={false}
-				/>
-				<button
-					class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-					onclick={joinRoom}
-					disabled={joinCode.length !== 6}
-				>
-					<ArrowBigRight size={16} />
-				</button>
-			</div>
+			{#if !roomCode}
+				<span class="font-pixel-label text-[0.5rem] text-faint">— or —</span>
+				<div class="flex items-stretch gap-2">
+					<input
+						class="arc-input w-40 px-3 py-1.5 text-center tracking-[0.35em] uppercase"
+						placeholder="CODE"
+						aria-label="Room code"
+						value={joinCode}
+						oninput={onJoinInput}
+						maxlength="6"
+						autocomplete="off"
+						autocapitalize="characters"
+						spellcheck={false}
+					/>
+					<button
+						class="arc-btn px-3"
+						onclick={joinRoom}
+						disabled={joinCode.length !== 6}
+						aria-label="Join room"
+					>
+						<ArrowBigRight size={16} strokeWidth={2.5} />
+					</button>
+				</div>
+			{/if}
 		</div>
-	</div>
 
-	{#if error}
-		<div class="text-sm text-red-300" tabindex="-1" bind:this={statusEl}>{error}</div>
-	{/if}
-</div>
+		{#if error}
+			<p class="text-center text-xl leading-tight text-neon-red" role="alert" tabindex="-1" bind:this={statusEl}>&gt; {error}</p>
+		{/if}
+	</section>
+</main>
 
 <style>
-	:global(body) {
-		background-color: #171717;
-		color: #cccccc;
-	}
-
-	.turn {
-		filter: drop-shadow(0 0 0.75rem white);
-	}
-
-	.winner {
-		filter: drop-shadow(0 0 0.75rem green);
-	}
-
-	.loser {
-		filter: drop-shadow(0 0 0.75rem red);
-	}
-
-	.crown {
-		filter: drop-shadow(0 0 0.75rem gold);
-	}
-
 	.winline {
 		position: absolute;
 		inset: 0;
@@ -830,14 +760,14 @@
 	}
 
 	.winline-stroke {
-		stroke: rgba(251, 191, 36, 0.98);
-		stroke-width: 10;
-		stroke-linecap: round;
+		stroke: var(--color-neon-yellow);
+		stroke-width: 8;
+		stroke-linecap: square;
 		vector-effect: non-scaling-stroke;
-		filter: drop-shadow(0 0 12px rgba(251, 191, 36, 0.35));
+		filter: drop-shadow(3px 3px 0 #000) drop-shadow(0 0 10px rgb(255 212 59 / 0.6));
 		stroke-dasharray: 1000;
 		stroke-dashoffset: 1000;
-		animation: draw-line 420ms ease-out forwards, pulse-line 1.2s ease-in-out 450ms infinite;
+		animation: draw-line 420ms steps(8, end) forwards, pulse-line 1.1s steps(1, end) 450ms infinite;
 	}
 
 	@keyframes draw-line {
@@ -847,40 +777,18 @@
 	}
 
 	@keyframes pulse-line {
-		0%,
-		100% {
-			opacity: 0.9;
-		}
 		50% {
-			opacity: 0.55;
+			opacity: 0.6;
 		}
-	}
-
-	.dim-tile {
-		filter: saturate(0.95);
 	}
 
 	.win-tile {
-		will-change: transform, filter;
-		animation: win-pop 380ms cubic-bezier(0.2, 0.9, 0.2, 1) var(--win-delay, 0ms) both;
-	}
-
-	.win-ring {
-		z-index: 26;
+		animation: win-pop 360ms steps(4, end) var(--win-delay, 0ms) both;
 	}
 
 	@keyframes win-pop {
-		0% {
-			transform: scale(1);
-		}
 		35% {
-			transform: scale(1.06);
-		}
-		70% {
-			transform: scale(0.99);
-		}
-		100% {
-			transform: scale(1);
+			transform: scale(1.08);
 		}
 	}
 </style>

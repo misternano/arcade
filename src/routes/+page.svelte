@@ -1,10 +1,10 @@
 <script lang="ts">
 	import "../app.css";
 	import { onMount } from "svelte";
-	import { Sparkles, Clock, RotateCcw } from "@lucide/svelte";
-	import { goto } from "$app/navigation";
+	import { CalendarClock, Play, RotateCcw, Trophy } from "@lucide/svelte";
 	import { lastGame } from "#lib/lastGame.ts";
 	import { GAMES, type GameMeta } from "#lib/game.ts";
+	import { GAME_ICONS } from "#lib/gameIcons.ts";
 	import type { PageData } from "./$types"
 
 	interface Props {
@@ -42,133 +42,159 @@
 	onMount(() => {
 		dailyGame = computeDailyGame();
 	});
+
+	const toneOf = (path: string) => GAMES.find((g) => g.path === path)?.tone ?? "tone-cyan";
 </script>
 
-<main class="min-h-screen flex flex-col items-center justify-center px-6 pt-24 pb-16">
-	<section class="flex flex-col items-center text-center gap-4 mb-12">
-		<div class="flex items-center gap-3 text-indigo-300 tracking-[0.25em] text-xs">
-			<Sparkles size="16" />
-			<span>me when i click bombs</span>
-			<Sparkles size="16" />
-		</div>
-		<h1 class="relative font-impact text-6xl sm:text-7xl md:text-8xl tracking-wide bg-linear-to-b from-white to-neutral-500 bg-clip-text text-transparent">
-			BKCLB Arcade
-		</h1>
+<main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
+	<div class="mx-auto max-w-5xl">
+		<section class="flex flex-col items-center text-center">
+			<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">★ me when i click bombs ★</p>
+			<h1 class="mt-7 flex flex-col items-center gap-3 sm:gap-4">
+				<span class="arc-title tone-yellow animate-flicker text-[2.4rem] sm:text-6xl md:text-7xl">BKCLB</span>
+				<span class="arc-title tone-pink text-xl tracking-[0.45em] sm:text-3xl md:text-4xl">Arcade</span>
+			</h1>
+			<p class="mt-7 max-w-xl text-xl leading-snug text-dim sm:text-2xl">
+				Minimal, fast arcade games with no ads, no tracking, and no distractions.
+			</p>
+			<p class="font-pixel-label mt-6 text-[0.6rem] text-neon-yellow">
+				<span class="animate-blink">Insert coin</span> · press start
+			</p>
+		</section>
 
-		<p class="text-neutral-400 max-w-xl text-sm sm:text-base">
-			Minimal, fast arcade games with no ads, no tracking, and no distractions.
-		</p>
-	</section>
-
-	<section class="w-full max-w-4xl flex flex-col gap-6">
-		{#if $lastGame}
-			<div class="flex flex-col md:flex-row gap-4 items-stretch">
-				<button
-					type="button"
-					class="flex-1 rounded-2xl border border-emerald-500/40 bg-linear-to-br from-emerald-600/30 via-emerald-500/10 to-neutral-900 px-6 py-5 text-left hover:-translate-y-1 hover:shadow-2xl transition-all focus:outline-hidden focus:ring-0"
-					onclick={() => goto($lastGame.path)}
-				>
-					<span class="flex items-center gap-3 mb-2 text-emerald-300">
-						<RotateCcw size="20" />
-						<span class="uppercase text-xs tracking-[0.2em]">Resume</span>
+		<section class="mt-12 grid gap-5 md:grid-cols-[1fr_1fr]" aria-label="Quick play">
+			{#if $lastGame}
+				<a href={$lastGame.path} class={`arc-panel group flex items-center gap-4 p-4 transition-transform hover:-translate-y-0.5 ${toneOf($lastGame.path)}`}>
+					<span class="grid size-12 shrink-0 place-items-center border-2 border-black bg-(--tone) text-ink">
+						<RotateCcw size="20" strokeWidth={2.5} />
 					</span>
-					<span class="text-xl font-semibold text-white">Continue {$lastGame.name}</span>
-					<span class="mt-1 text-neutral-300 text-sm">Pick up right where you left off.</span>
-				</button>
-
-				<button
-					type="button"
-					class="md:w-64 rounded-2xl border border-indigo-500/40 bg-linear-to-br from-indigo-600/30 via-indigo-500/10 to-neutral-900 px-6 py-5 text-left hover:-translate-y-1 hover:shadow-2xl transition-all focus:outline-hidden focus:ring-0"
-					onclick={() => goto(dailyGame.path)}
-				>
-					<span class="flex items-center gap-3 mb-2 text-indigo-300">
-						<Clock size="20" />
-						<span class="uppercase text-xs tracking-[0.2em]">Daily challenge</span>
+					<span class="min-w-0">
+						<span class="font-pixel-label block text-[0.5rem] text-(--tone)">Continue</span>
+						<span class="mt-1 block truncate text-2xl leading-tight text-phosphor">{$lastGame.name}</span>
+						<span class="block text-lg leading-tight text-dim">Pick up right where you left off.</span>
 					</span>
-					<span class="text-lg font-semibold text-white">{dailyGame.name}</span>
-					<span class="mt-1 text-neutral-300 text-sm">{dailyGame.tagline}</span>
-				</button>
-			</div>
-		{:else}
-			<div class="flex flex-col md:flex-row gap-4 items-stretch">
-				<button
-					type="button"
-					class="flex-1 rounded-2xl border border-indigo-500/40 bg-linear-to-br from-indigo-600/30 via-indigo-500/10 to-neutral-900 px-6 py-5 text-left hover:-translate-y-1 hover:shadow-2xl transition-all focus:outline-hidden focus:ring-0"
-					onclick={() => goto(dailyGame.path)}
-				>
-					<span class="flex items-center gap-3 mb-2 text-indigo-300">
-						<Clock size="20" />
-						<span class="uppercase text-xs tracking-[0.2em]">Daily challenge</span>
-					</span>
-					<span class="text-xl font-semibold text-white">{dailyGame.name}</span>
-					<span class="mt-1 text-neutral-300 text-sm">{dailyGame.tagline}</span>
-				</button>
-			</div>
-		{/if}
+				</a>
+			{/if}
+			<a
+				href={dailyGame.path}
+				class={`arc-panel group flex items-center gap-4 p-4 transition-transform hover:-translate-y-0.5 ${dailyGame.tone} ${$lastGame ? "" : "md:col-span-2"}`}
+			>
+				<span class="grid size-12 shrink-0 place-items-center border-2 border-black bg-(--tone) text-ink">
+					<CalendarClock size="20" strokeWidth={2.5} />
+				</span>
+				<span class="min-w-0">
+					<span class="font-pixel-label block text-[0.5rem] text-(--tone)">Daily challenge</span>
+					<span class="mt-1 block truncate text-2xl leading-tight text-phosphor">{dailyGame.name}</span>
+					<span class="block text-lg leading-tight text-dim">{dailyGame.tagline}</span>
+				</span>
+			</a>
+		</section>
 
-		<p class="mx-auto text-neutral-500 text-xs sm:text-sm uppercase tracking-[0.3em] animate-pulse">
-			Or pick a game from the top bar
-		</p>
-
-		<div class="mt-8 text-center text-neutral-600 text-xs sm:text-sm">
-			<p>No accounts. No leaderboards. Just arcade games that load instantly.</p>
-		</div>
-
-		<div class="mt-10 rounded-2xl border border-neutral-800 bg-neutral-950/40 p-6">
-			<div class="flex items-baseline justify-between gap-4 mb-4">
-				<h2 class="text-neutral-400 text-xs tracking-[0.25em]">New / Updated | <a href="https://github.com/misternano/sveltekit" target="norel noopen" class="underline text-[#ecba16]/90 tracking-normal">GitHub</a></h2>
-				<span class="text-neutral-700 text-xs">Latest changes</span>
+		<section class="mt-14" aria-labelledby="select-heading">
+			<div class="mb-5 flex items-center gap-4">
+				<h2 id="select-heading" class="font-pixel-label text-[0.65rem] text-phosphor">Select game</h2>
+				<span class="h-0.5 flex-1 bg-[repeating-linear-gradient(90deg,var(--color-line)_0_8px,transparent_8px_14px)]"></span>
+				<span class="font-pixel-label text-[0.5rem] text-faint">{GAMES.length} carts</span>
 			</div>
 
-			<ul class="flex flex-col gap-3">
-				{#each updates as u (u.sha)}
-					<li class="group rounded-xl border border-white/10 bg-neutral-950/30 hover:bg-neutral-950/50 transition-colors overflow-hidden">
-						<div class="flex items-stretch gap-4 p-4">
-							<div class="flex items-center gap-3 min-w-0">
-								<img
-									alt={u.author.login}
-									src={u.author.avatar_url}
-									class="w-10 h-10 rounded-full border border-white/10 bg-neutral-900 shrink-0"
-									loading="lazy"
-									referrerpolicy="no-referrer"
-								/>
-								<div class="min-w-0">
-									<p class="text-neutral-200 text-sm font-medium truncate">@{u.author.login}</p>
-									<p class="text-neutral-600 text-xs tabular-nums">{u.date} ({daysAgoLabel(u.date)})</p>
-								</div>
+			<ul class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+				{#each GAMES as g, i (g.slug)}
+					{@const Icon = GAME_ICONS[g.slug]}
+					<li>
+						<a
+							href={g.path}
+							class={`arc-panel group flex h-full flex-col transition-transform duration-100 hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-1 active:translate-y-1 ${g.tone}`}
+						>
+							<div class="arc-well relative m-3 mb-0 grid h-28 place-items-center overflow-hidden">
+								<span class="absolute top-2 left-2 font-pixel-label text-[0.5rem] text-faint">0{i + 1}</span>
+								<span class="arc-glow text-(--tone) transition-transform duration-150 group-hover:scale-110">
+									<Icon size={48} strokeWidth={1.75} />
+								</span>
 							</div>
-							<div class="w-[1px] bg-white/10"></div>
-							<div class="flex-1 min-w-0 flex items-start justify-between gap-4">
-								<div class="min-w-0">
+							<div class="flex flex-1 flex-col p-4 pt-3">
+								<h3 class="arc-title text-[0.8rem] text-(--tone)">{g.name}</h3>
+								<p class="mt-2 flex-1 text-lg leading-snug text-dim">{g.tagline}</p>
+								<span class="font-pixel-label mt-4 inline-flex items-center gap-2 text-[0.5rem] text-phosphor/80 group-hover:text-(--tone)">
+									<Play size="10" class="fill-current" /> Press start
+								</span>
+							</div>
+						</a>
+					</li>
+				{/each}
+				<li>
+					<a
+						href="/achievements"
+						class="arc-panel tone-yellow group flex h-full flex-col transition-transform duration-100 hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-1 active:translate-y-1"
+					>
+						<div class="arc-well relative m-3 mb-0 grid h-28 place-items-center overflow-hidden">
+							<span class="arc-glow text-neon-yellow transition-transform duration-150 group-hover:scale-110">
+								<Trophy size={48} strokeWidth={1.75} />
+							</span>
+						</div>
+						<div class="flex flex-1 flex-col p-4 pt-3">
+							<h3 class="arc-title text-[0.8rem] text-neon-yellow">Trophy case</h3>
+							<p class="mt-2 flex-1 text-lg leading-snug text-dim">Local-only achievements for every cabinet.</p>
+							<span class="font-pixel-label mt-4 inline-flex items-center gap-2 text-[0.5rem] text-phosphor/80 group-hover:text-neon-yellow">
+								<Play size="10" class="fill-current" /> View
+							</span>
+						</div>
+					</a>
+				</li>
+			</ul>
+		</section>
+
+		<section class="arc-panel mt-14 p-5 sm:p-6" aria-labelledby="patch-heading">
+			<div class="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+				<h2 id="patch-heading" class="font-pixel-label text-[0.65rem] text-neon-lime">Patch notes</h2>
+				<a
+					href="https://github.com/misternano/sveltekit"
+					target="_blank"
+					rel="noreferrer"
+					class="font-pixel-label text-[0.5rem] text-neon-yellow underline decoration-2 underline-offset-4 hover:text-phosphor"
+				>
+					GitHub ↗
+				</a>
+			</div>
+
+			{#if updates.length}
+				<ul class="arc-well divide-y-2 divide-line/60">
+					{#each updates as u (u.sha)}
+						<li class="flex items-start gap-4 p-3 transition-colors hover:bg-panel/60 sm:p-4">
+							<img
+								alt={u.author.login}
+								src={u.author.avatar_url}
+								class="size-10 shrink-0 border-2 border-line bg-panel [image-rendering:pixelated]"
+								loading="lazy"
+								referrerpolicy="no-referrer"
+							/>
+							<div class="min-w-0 flex-1">
+								<div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
 									{#if u.url}
-										<a class="text-neutral-200 hover:text-white transition-colors text-sm font-semibold truncate block" href={u.url} target="_blank" rel="noreferrer">
+										<a class="truncate text-xl leading-tight text-phosphor hover:text-neon-lime" href={u.url} target="_blank" rel="noreferrer">
 											{u.title}
 										</a>
 									{:else}
-										<span class="text-neutral-200 text-sm font-semibold truncate block">{u.title}</span>
-									{/if}
-
-									{#if u.description}
-										<div class="text-neutral-500 text-xs mt-1 line-clamp-2">{u.description}</div>
+										<span class="truncate text-xl leading-tight text-phosphor">{u.title}</span>
 									{/if}
 								</div>
-
-								<span
-									class="shrink-0 text-neutral-600 text-xs tabular-nums border border-white/10 rounded-md px-2 py-1 bg-neutral-900/40"
-									title="Commit"
-								>
-						{u.sha.slice(0, 7)}
-					</span>
+								{#if u.description}
+									<p class="line-clamp-2 text-lg leading-snug text-dim">{u.description}</p>
+								{/if}
+								<p class="mt-1 text-base text-faint tabular-nums">
+									@{u.author.login} · {u.date} ({daysAgoLabel(u.date)})
+								</p>
 							</div>
-						</div>
-					</li>
-				{/each}
-			</ul>
-
-		</div>
-	</section>
+							<span class="arc-chip shrink-0 tabular-nums" title="Commit">{u.sha.slice(0, 7)}</span>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="arc-well p-4 text-lg text-faint">&gt; no transmissions received_</p>
+			{/if}
+		</section>
+	</div>
 </main>
 
-<footer class="pb-6 text-center text-neutral-700 text-xs">
-	BKCLB Arcade · Built for quiet, focused play
+<footer class="font-pixel-label pb-8 text-center text-[0.5rem] text-faint">
+	BKCLB Arcade · built for quiet, focused play · © {new Date().getFullYear()}
 </footer>

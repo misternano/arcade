@@ -142,162 +142,98 @@
 		if (isDigit(d)) handleDigitInput(d)
 	}
 
-	type Letter = {
-		ch: string;
-		scale: number;
-		rotate?: number;
-	}
+	const isPeer = (r: number, c: number) =>
+		selectedRow !== null &&
+		selectedCol !== null &&
+		(selectedRow === r ||
+			selectedCol === c ||
+			(Math.floor(selectedRow / 3) === Math.floor(r / 3) && Math.floor(selectedCol / 3) === Math.floor(c / 3)))
 
-	const title: Letter[] = [
-		{ ch: "s", scale: 1 },
-		{ ch: "u", scale: 1.07 },
-		{ ch: "d", scale: 1.11 },
-		{ ch: "o", scale: 1.16 },
-		{ ch: "k", scale: 1.10 },
-		{ ch: "u", scale: 1.01 },
-		{ ch: "!", scale: 0.97, rotate: 3 }
-	]
+	const THREE = [0, 1, 2]
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
-<header class="relative mt-32 md:mt-0">
-	<h1 class="w-fit mx-auto font-impact font-medium text-4xl text-center my-16">
-		{#each title as l}
-		<span
-			class="inline-block bg-linear-to-b from-indigo-300 to-indigo-500 bg-clip-text text-transparent will-change-transform tracking-wide"
-			style={`transform: translateZ(0) scale(${l.scale}) rotate(${l.rotate ? l.rotate+"deg" : 0});`}
-		>
-			{l.ch}
-		</span>
-		{/each}
-	</h1>
-	{#if hasWon}
-		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium bg-linear-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent">
-			<h2 class="text-9xl font-impact">
-				VICTORY
-			</h2>
-		</div>
-	{/if}
-</header>
+<main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
+	<header class="mx-auto mb-8 max-w-5xl text-center">
+		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Logic board</p>
+		<h1 class="arc-title tone-violet mt-4 text-3xl sm:text-5xl">Sudoku</h1>
+	</header>
 
-<div class="flex flex-col items-center gap-6 cursor-pointer" role="button" tabindex="0" onclick={clearSelection} onkeydown={(e) => (e.key === "Escape" || e.key === "Enter") && clearSelection()}>
-	<div class="max-w-[90vw] w-[90vw] aspect-square md:w-auto md:max-w-none rounded-xl overflow-hidden border border-white">
-		<div class="board grid grid-cols-9 gap-0.5">
+	<div
+		class="flex cursor-pointer flex-col items-center"
+		role="button"
+		tabindex="0"
+		onclick={clearSelection}
+		onkeydown={(e) => (e.key === "Escape" || e.key === "Enter") && clearSelection()}
+	>
+		<div class="arc-panel tone-violet relative p-2 sm:p-3">
+			<div class="grid w-[min(86vw,33rem)] grid-cols-3 gap-[3px] bg-neon-violet p-[3px]">
+				{#each THREE as br (br)}
+					{#each THREE as bc (bc)}
+						<div class="grid grid-cols-3 grid-rows-3 gap-px bg-line">
+							{#each THREE as ir (ir)}
+								{#each THREE as ic (ic)}
+									{@const r = br * 3 + ir}
+									{@const c = bc * 3 + ic}
+									{@const cell = board[r][c]}
+									{@const selected = selectedRow === r && selectedCol === c}
+									{@const conflict = conflictSet.has(cellKey(r, c))}
+									<button
+										type="button"
+										data-conflict={conflict || undefined}
+										class={`cell relative grid aspect-square place-items-center leading-none outline-hidden transition-colors duration-75
+											${conflict
+												? "bg-neon-red/25 text-neon-red"
+												: selected
+													? "bg-neon-violet/35 text-phosphor"
+													: isPeer(r, c)
+														? "bg-panel-2"
+														: "bg-ink"}
+											${cell.fixed ? "font-pixel text-[0.8rem] text-phosphor sm:text-lg" : "text-3xl sm:text-4xl"}
+											${!cell.fixed && !conflict && !selected ? "text-neon-cyan hover:bg-neon-violet/20 focus-visible:bg-neon-violet/20" : ""}`}
+										onclick={(e) => {
+											e.stopPropagation()
+											selectCell(r, c)
+										}}
+										disabled={cell.fixed}
+									>
+										{#if selected}
+											<span class="pointer-events-none absolute inset-0 border-2 border-neon-yellow" aria-hidden="true"></span>
+										{/if}
+										{#if cell.value !== null}
+											<span class="relative">{cell.value}</span>
+										{:else if cell.notes.length > 0}
+											<span class="absolute inset-0 grid grid-cols-3 grid-rows-3 p-0.5 text-[0.7rem] leading-none text-dim sm:text-base">
+												{#each DIGITS as digit}
+													<span class="grid place-items-center">{cell.notes.includes(digit) ? digit : ""}</span>
+												{/each}
+											</span>
+										{/if}
+									</button>
+								{/each}
+							{/each}
+						</div>
+					{/each}
+				{/each}
+			</div>
+
 			{#if hasWon}
-				<div class="absolute inset-0 bg-black/10 z-20 backdrop-blur-sm">
-					<div class="h-full flex justify-center items-center">
-						<button
-							class="p-1 px-8 bg-indigo-500 hover:ring-3 ring-indigo-300 text-white text-lg font-anton rounded-md active:scale-95 transition-all"
-							onclick={newGame}
-						>
-							Play Again
-						</button>
+				<div class="absolute inset-0 z-20 grid place-items-center p-4">
+					<div class="absolute inset-0 bg-ink/70"></div>
+					<div class="arc-panel tone-lime animate-pop-in relative p-6 text-center">
+						<h2 class="arc-title text-2xl text-(--tone) sm:text-3xl">Victory</h2>
+						<p class="mt-2 text-2xl leading-none text-phosphor">Grid cleared. Big brain.</p>
+						<button class="arc-btn tone-yellow mt-5" onclick={newGame}>Play Again</button>
 					</div>
 				</div>
 			{/if}
-			{#each board as row, r}
-				{#each row as cell, c}
-					<button
-						type="button"
-						class={`cell relative h-full w-auto aspect-square md:h-16 md:w-16 flex items-center justify-center text-black text-xl md:text-3xl font-medium border border-neutral-300 group focus:outline-hidden focus:ring-0 focus-visible:ring-0
-						${conflictSet.has(cellKey(r, c))
-							? "bg-red-300"
-							: cell.fixed
-							? "bg-neutral-400/90"
-							: "bg-neutral-400"}`}
-						onclick={(e) => {
-							e.stopPropagation()
-							selectCell(r, c)
-						}}
-						disabled={cell.fixed}
-					>
-						{#if !cell.fixed}
-							<div
-								class={`pointer-events-none absolute inset-[3px] rounded-md
-								${selectedRow === r && selectedCol === c
-									? "bg-slate-500/80 border border-slate-800/50 shadow-lg"
-									: "group-hover:bg-slate-500/50 group-hover:shadow-lg group-hover:border group-hover:border-slate-800/50 group-hover:animate-pulse group-focus-visible:bg-slate-500/50 group-focus-visible:shadow-lg group-focus-visible:border group-focus-visible:border-slate-800/50"}`}
-							></div>
-						{/if}
-
-						{#if cell.value !== null}
-							<span class="relative z-10">{cell.value}</span>
-						{:else if cell.notes.length > 0}
-							<div class="relative z-10 grid grid-cols-3 gap-[1px] text-[0.55rem] leading-none">
-								{#each DIGITS as digit}
-								<span class="h-3 w-3 text-center font-bold">
-									{cell.notes.includes(digit) ? digit : ""}
-								</span>
-								{/each}
-							</div>
-						{/if}
-					</button>
-
-				{/each}
-			{/each}
 		</div>
 	</div>
-</div>
 
-<Selector noteMode={noteMode} toggleNoteMode={() => noteMode = !noteMode} onNumberSelect={handleNumberButtonClick} />
-<style>
-	:global(body) {
-		background-color: #171717;
-		color: #cccccc;
-	}
+	<Selector noteMode={noteMode} toggleNoteMode={() => noteMode = !noteMode} onNumberSelect={handleNumberButtonClick} />
 
-	.board {
-		position: relative;
-		isolation: isolate;
-
-		--gap: 0.125rem; /* tailwind gap-0.5 */
-		--thick-line: rgba(255, 255, 255, 0.75);
-	}
-
-	.board::before {
-		content: "";
-		position: absolute;
-		inset: 0;
-		pointer-events: none;
-		z-index: 5;
-
-		--cell: calc((100% - (8 * var(--gap))) / 9);
-		--x1: calc((3 * var(--cell)) + (2 * var(--gap)));
-		--x2: calc((6 * var(--cell)) + (5 * var(--gap)));
-		--y1: calc((3 * var(--cell)) + (2 * var(--gap)));
-		--y2: calc((6 * var(--cell)) + (5 * var(--gap)));
-
-		background:
-			/* vertical */
-			linear-gradient(to right,
-			transparent 0,
-			transparent var(--x1),
-			var(--thick-line) var(--x1),
-			var(--thick-line) calc(var(--x1) + var(--gap)),
-			transparent calc(var(--x1) + var(--gap))
-			),
-			linear-gradient(to right,
-			transparent 0,
-			transparent var(--x2),
-			var(--thick-line) var(--x2),
-			var(--thick-line) calc(var(--x2) + var(--gap)),
-			transparent calc(var(--x2) + var(--gap))
-			),
-			/* horizontal */
-			linear-gradient(to bottom,
-			transparent 0,
-			transparent var(--y1),
-			var(--thick-line) var(--y1),
-			var(--thick-line) calc(var(--y1) + var(--gap)),
-			transparent calc(var(--y1) + var(--gap))
-			),
-			linear-gradient(to bottom,
-			transparent 0,
-			transparent var(--y2),
-			var(--thick-line) var(--y2),
-			var(--thick-line) calc(var(--y2) + var(--gap)),
-			transparent calc(var(--y2) + var(--gap))
-			);
-	}
-</style>
+	<p class="font-pixel-label mt-6 text-center text-[0.5rem] leading-loose text-faint">
+		Arrows move · 1-9 fill · Space notes · Del erase
+	</p>
+</main>

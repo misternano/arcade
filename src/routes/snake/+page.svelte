@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { Game } from "./components";
-	import { Worm } from "@lucide/svelte";
 	import { useSwipe, type SwipeCustomEvent } from "svelte-gestures";
 	import { onDestroy, onMount } from "svelte";
 	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "#lib/storage.ts";
@@ -232,67 +231,41 @@
 <svelte:window onkeydown={onKeyDown} />
 
 {#if debug}
-	<div class="w-1/6 absolute right-3 top-16 text-xs text-white/70 border border-white/10 bg-white/5 rounded-lg p-3 space-y-1">
+	<div class="arc-panel tone-yellow fixed top-20 right-4 z-40 w-60 space-y-1 p-3 text-lg leading-tight">
 		<div class="flex justify-between">
-			<span>Snake Debug Menu</span>
-			<span class="text-yellow-100">state: {gameState}</span>
+			<span class="font-pixel-label text-[0.5rem] text-neon-yellow">Debug</span>
+			<span>state: {gameState}</span>
 		</div>
-		<br />
-		<div class="flex justify-between"><span class="text-yellow-100">direction:</span><span>{curDir}</span></div>
-		<div class="flex justify-between"><span class="text-yellow-100">queued dir:</span><span>{queuedDir}</span></div>
-		<br />
-		<button
-			type="button"
-			onclick={togglePause}
-			class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-		>
-			Reset
-		</button>
+		<div class="flex justify-between"><span class="text-dim">direction</span><span>{curDir}</span></div>
+		<div class="flex justify-between"><span class="text-dim">queued dir</span><span>{queuedDir}</span></div>
+		<button type="button" onclick={togglePause} class="arc-btn tone-yellow mt-2 w-full">Reset</button>
 	</div>
 {/if}
 
-<div
+<main
 	{...useSwipe(onSwipe, () => ({ timeframe: 300, minSwipeDistance: 60 }))}
-	class="flex flex-col items-center"
+	class="flex min-h-screen flex-col items-center px-2 pt-28 pb-16 sm:px-5 md:pt-14"
 >
-	<header class="w-full relative mt-32 md:mt-16 my-16">
-		<h1 class="font-impact font-medium text-4xl text-center">
-			<span class="flex flex-row justify-center gap-2 bg-linear-to-b from-green-500 to-green-600 bg-clip-text text-transparent">
-				Feed
-				<div class="relative">
-					<Worm size={20} class="absolute top-0 left-1/2 -translate-x-1/2 fill-emerald-500 -rotate-45" />
-					<span class="text-xl bg-linear-to-b from-red-500 to-red-600 bg-clip-text text-transparent">the</span>
-				</div>
-				Snake
-			</span>
-		</h1>
-		{#if gameState === State.End}
-			<div
-				class="-z-10 absolute -top-1/2 md:-translate-y-1/4 w-full text-center font-medium bg-linear-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent"
-			>
-				<h2 class="text-7xl md:text-9xl font-impact">HI SCORE {highestScore}</h2>
-			</div>
-		{/if}
+	<header class="mb-8 text-center">
+		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Score chase</p>
+		<h1 class="arc-title tone-lime mt-4 text-3xl sm:text-5xl">Snake</h1>
 	</header>
 
 	<div class="relative">
 		<Game highestScore={highestScore} score={score} board={board} headX={snake[0][0]} headY={snake[0][1]} />
 		{#if gameState === State.Paused || gameState === State.End}
-			<div class="absolute inset-0 flex items-center justify-center">
-				<div class="absolute inset-0 bg-black/50 rounded-xl"></div>
-				<div class="relative z-10 w-[min(28rem,90vw)] rounded-xl bg-neutral-950/80 ring-1 ring-neutral-700 p-6 text-center">
-					<div class="font-impact text-4xl">
-						{gameState === State.Paused ? "PAUSED" : "YOU DIED"}
-					</div>
-					<div class="mt-5 flex items-center justify-center gap-3">
-						<button
-							type="button"
-							onclick={togglePause}
-							class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-						>
-							<span class="uppercase">{gameState === State.Paused ? "Resume" : "Play Again"}</span>
-						</button>
-					</div>
+			<div class="absolute inset-0 z-20 grid place-items-center p-4">
+				<div class="absolute inset-0 bg-ink/70"></div>
+				<div class={`arc-panel animate-pop-in relative w-full max-w-sm p-6 text-center ${gameState === State.Paused ? "tone-lime" : "tone-red"}`}>
+					<h2 class="arc-title text-2xl text-(--tone) sm:text-3xl">
+						{gameState === State.Paused ? "PAUSED" : "Game over"}
+					</h2>
+					{#if gameState === State.End}
+						<p class="font-pixel-label mt-4 text-[0.55rem] text-neon-yellow">Hi score {highestScore}</p>
+					{/if}
+					<button type="button" onclick={togglePause} class="arc-btn tone-yellow mt-5">
+						{gameState === State.Paused ? "Resume" : "Play Again"}
+					</button>
 				</div>
 			</div>
 		{/if}
@@ -300,8 +273,11 @@
 
 	<button
 		onclick={togglePause}
-		class={`${gameState === State.Paused && "hidden"} mt-6 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60`}
+		class={`${gameState === State.Paused ? "invisible" : ""} arc-btn arc-btn-ghost tone-lime mt-8`}
 	>
 		Pause
 	</button>
-</div>
+	<p class="font-pixel-label mt-6 text-center text-[0.5rem] leading-loose text-faint">
+		Arrows / WASD / swipe · Space pause
+	</p>
+</main>

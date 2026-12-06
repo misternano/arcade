@@ -24,9 +24,9 @@
 	}: Props = $props();
 </script>
 
-<div class="overflow-auto max-w-full">
+<div class="arc-panel tone-cyan max-w-full overflow-auto p-2 sm:p-3">
 	<div
-		class="grid gap-1 p-2 rounded-xl bg-white/5 border border-white/10 w-fit mx-auto"
+		class="arc-well mx-auto grid w-fit gap-px bg-line/40 p-1"
 		style={`grid-template-columns: repeat(${grid[0]?.length ?? 0}, minmax(0, 1fr));`}
 	>
 		{#each grid as row, r}

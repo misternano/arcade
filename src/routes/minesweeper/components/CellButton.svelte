@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Bomb, Flag } from "@lucide/svelte";
 	import type { Cell } from "../lib/util";
 
 
@@ -24,15 +25,14 @@
 
 	const numberClass = (n: number) => {
 		switch (n) {
-			case 1: return "text-blue-500";
-			case 2: return "text-emerald-500";
-			case 3: return "text-red-500";
-			case 4: return "text-indigo-500";
-			case 5: return "text-amber-600";
-			case 6: return "text-cyan-500";
-			case 7: return "text-fuchsia-500";
-			case 8: return "text-neutral-600";
-			default: return "text-neutral-700";
+			case 1: return "text-neon-cyan";
+			case 2: return "text-neon-lime";
+			case 3: return "text-neon-red";
+			case 4: return "text-neon-violet";
+			case 5: return "text-neon-orange";
+			case 6: return "text-neon-pink";
+			case 7: return "text-neon-yellow";
+			default: return "text-phosphor";
 		}
 	};
 
@@ -58,25 +58,27 @@
 	onmouseenter={() => onHover?.()}
 	onmouseleave={() => onLeave?.()}
 	class={[
-		"select-none flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-md border border-white/10",
+		"grid size-8 place-items-center select-none md:size-9",
 		cell.revealed
-			? "bg-neutral-900/60"
-			: "bg-white/5 hover:border-white/25 active:scale-[0.98]",
-		status === "lost" && cell.mine ? "bg-red-900/60 ring-red-700" : ""
+			? status === "lost" && cell.mine
+				? "bg-neon-red/30"
+				: "bg-ink"
+			: "bg-panel-2 shadow-[inset_2px_2px_0_rgb(255_255_255/0.14),inset_-2px_-2px_0_rgb(0_0_0/0.45)] hover:bg-line active:shadow-none",
+		!cell.revealed && status === "lost" && cell.mine ? "bg-neon-red/20" : ""
 	].join(" ")}
 	disabled={status === "won" || status === "lost"}
 >
 	{#if cell.revealed}
 		{#if cell.mine}
-			<span class="text-lg">💣</span>
+			<Bomb size={18} strokeWidth={2.5} class="text-neon-red arc-glow" />
 		{:else if cell.adj > 0}
-			<span class={["font-impact text-xl leading-none", numberClass(cell.adj)].join(" ")}>{cell.adj}</span>
+			<span class={["font-pixel text-xs leading-none md:text-sm", numberClass(cell.adj)].join(" ")}>{cell.adj}</span>
 		{:else}
 			<span class="opacity-0">0</span>
 		{/if}
 	{:else}
 		{#if cell.flagged}
-			<span class="text-lg">🚩</span>
+			<Flag size={16} strokeWidth={2.5} class="fill-neon-yellow/40 text-neon-yellow" />
 		{:else}
 			<span class="opacity-0">.</span>
 		{/if}

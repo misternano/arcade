@@ -2,8 +2,8 @@
 	import { onDestroy, onMount, untrack } from "svelte"
 	import { get } from "svelte/store"
 	import { Hand, Chip } from "./components"
-	import { createBlackjackStore, handValue, outcomeMessage, isTenValue, type GameRules, type GameState } from "./lib/util"
-	import { HandCoins, Spade } from "@lucide/svelte"
+	import { createBlackjackStore, handValue, outcomeMessage, isTenValue, type GameRules, type GameState, type Outcome } from "./lib/util"
+	import { HandCoins } from "@lucide/svelte"
 	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "#lib/storage.ts";
 	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
 	import { incrementAchievementProgress, markAchievementProgress, readAchievementProgress, unlockAchievement, unlockBlackjackChipAchievements } from "#lib/achievements.ts";
@@ -278,69 +278,55 @@
 	onDestroy(() => {
 		stopDebug?.();
 	});
+
+	const outcomeTone = (o: Outcome) =>
+		o === "push" ? "tone-violet" : o.startsWith("player") || o === "dealer_bust" ? "tone-lime" : "tone-red"
 </script>
 
 {#if debug}
-	<div class="w-1/6 absolute right-3 top-16 text-xs text-white/70 border border-white/10 bg-white/5 rounded-lg p-3 space-y-1">
+	<div class="arc-panel tone-yellow fixed top-20 right-4 z-40 w-72 space-y-1 p-3 text-lg leading-tight">
 		<div class="flex justify-between">
-			<span>Black Jack Debug Menu</span>
-			<span class={canSplit ? "text-emerald-200" : "text-rose-200"}>canSplit: {String(canSplit)}</span>
+			<span class="font-pixel-label text-[0.5rem] text-neon-yellow">Debug</span>
+			<span class={canSplit ? "text-neon-lime" : "text-neon-red"}>canSplit: {String(canSplit)}</span>
 		</div>
-		<br />
-		<div class="flex justify-between"><span class="text-yellow-100">round === playing</span><span>{String(reqRoundPlaying)} ({gs.round})</span></div>
-		<div class="flex justify-between"><span class="text-yellow-100">hand has 2 cards</span><span>{String(reqTwoCards)} (len {cur.length})</span></div>
-		<div class="flex justify-between"><span class="text-yellow-100">pair matches (rank/ten-value)</span><span>{String(reqPair)}</span></div>
-		<div class="flex justify-between"><span class="text-yellow-100">totalBet + add ≤ {MAX_TOTAL_BET}</span><span>{String(reqBetCap)} ({totalBet + add})</span></div>
-		<div class="flex justify-between"><span class="text-yellow-100">chips ≥ add</span><span>{String(reqChips)} ({chips} ≥ {add})</span></div>
-		<br />
-		<div class="flex justify-between"><span class="text-yellow-100">shoe remaining:</span><span>{gs.shoe.length}</span></div>
-		<div class="flex justify-between"><span class="text-yellow-100">discard:</span><span>{gs.discard.length}</span></div>
-		<br />
-		<button
-			class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-			onclick={doReset}
-		>
-			Reset
-		</button>
+		<div class="flex justify-between"><span class="text-dim">round === playing</span><span>{String(reqRoundPlaying)} ({gs.round})</span></div>
+		<div class="flex justify-between"><span class="text-dim">hand has 2 cards</span><span>{String(reqTwoCards)} (len {cur.length})</span></div>
+		<div class="flex justify-between"><span class="text-dim">pair matches</span><span>{String(reqPair)}</span></div>
+		<div class="flex justify-between"><span class="text-dim">totalBet + add ≤ {MAX_TOTAL_BET}</span><span>{String(reqBetCap)} ({totalBet + add})</span></div>
+		<div class="flex justify-between"><span class="text-dim">chips ≥ add</span><span>{String(reqChips)} ({chips} ≥ {add})</span></div>
+		<div class="flex justify-between"><span class="text-dim">shoe remaining</span><span>{gs.shoe.length}</span></div>
+		<div class="flex justify-between"><span class="text-dim">discard</span><span>{gs.discard.length}</span></div>
+		<button class="arc-btn tone-yellow mt-2 w-full" onclick={doReset}>Reset</button>
 	</div>
 {/if}
 
-<header class="relative mt-32 md:mt-0">
-	<h1 class="flex flex-row gap-1 items-center w-fit mx-auto font-impact font-medium text-4xl text-center my-16">
-		<span class="bg-linear-to-tr from-amber-600 to-yellow-500 bg-clip-text text-transparent">Black</span> <Spade size={20} class="fill-red-800 stroke-red-500" /> <span class="bg-linear-to-tl from-amber-600 to-yellow-500 bg-clip-text text-transparent">Jack</span>
-	</h1>
-	{#if gs.outcome}
-		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium">
-			<h2 class="text-9xl uppercase font-impact bg-linear-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent">
-				{outcomeMessage(gs.outcome)}
-			</h2>
-		</div>
-	{/if}
-</header>
+<main class="min-h-screen px-4 pt-28 pb-16 sm:px-5 md:pt-14">
+	<header class="mb-8 text-center">
+		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Cards &amp; chips</p>
+		<h1 class="arc-title tone-orange mt-4 text-3xl sm:text-5xl">Blackjack</h1>
+	</header>
 
-<main class="flex items-center justify-center mx-6">
-	<div class="w-full max-w-xl space-y-4">
-		<div class="flex items-center justify-between">
-			<div class="text-white/60">
+	<div class="mx-auto w-full max-w-xl space-y-5">
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<p class="min-h-7 text-2xl leading-none text-phosphor">
 				{#if gs.round === "dealer"}
-					<span>Dealer playing</span>
-					<span class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+					<span>Dealer playing</span><span class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
 				{:else}
-					{gs.message}
+					&gt; {gs.message}
 				{/if}
-			</div>
+			</p>
 
-			<div class="flex flex-row gap-2 items-center text-right text-xs text-white/70">
+			<div class="flex items-center gap-2">
 				<div class="relative flex items-center">
 					{#key chipShimmerId}
-						<div class={`chipShimmer flex items-center gap-1 border border-white/10 ${lastChipDelta >= 0 ? "win" : "lose"}`}>
-							<Chip size={14} class="fill-yellow-500" /> Bankroll: {chips}
+						<div class={`chipShimmer arc-chip tone-yellow ${lastChipDelta >= 0 ? "win" : "lose"}`}>
+							<Chip size={12} class="fill-current" /> Bankroll: {chips}
 						</div>
 					{/key}
 
 					{#if gs.round === "done" && lastChipDelta !== 0}
 						{#key chipDeltaTextId}
-							<div class={`chipDelta absolute -right-2 -top-2 payoutPop ${lastChipDelta > 0 ? "pos" : "neg"}`}>
+							<div class={`chipDelta payoutPop absolute -top-4 -right-2 ${lastChipDelta > 0 ? "pos" : "neg"}`}>
 								{lastChipDelta > 0 ? "+" : "-"}{Math.abs(lastChipDelta)}
 							</div>
 						{/key}
@@ -348,169 +334,81 @@
 				</div>
 
 				{#key betShimmerId}
-					<div class="chipShimmer flex items-center gap-1 neutral border border-white/10">
-						<HandCoins size={16} class="stroke-rose-500" /> Bet: {bet}
+					<div class="chipShimmer neutral arc-chip tone-orange">
+						<HandCoins size={12} strokeWidth={2.5} /> Bet: {bet}
 					</div>
 				{/key}
 			</div>
 		</div>
 
+		{#if gs.outcome}
+			<div class={`arc-panel animate-pop-in p-4 text-center ${outcomeTone(gs.outcome)}`}>
+				<h2 class="arc-title text-lg text-(--tone) sm:text-2xl">{outcomeMessage(gs.outcome)}</h2>
+			</div>
+		{/if}
+
 		{#if canDeal}
-			<div class="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
-				<div class="grid grid-cols-[auto_1fr_auto] gap-3 items-center">
-					<div class="inline-flex rounded-lg overflow-hidden border border-white/10 bg-white/5">
-						<button
-							class="px-3 py-2 text-sm text-rose-400/90 hover:bg-white/10 active:scale-[0.98] transition disabled:opacity-50"
-							onclick={() => bumpBet(-5)}
+			<div class="arc-panel tone-orange space-y-4 p-4">
+				<div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+					<button class="arc-btn arc-btn-ghost tone-red px-2.5" onclick={() => bumpBet(-5)} disabled={!canDeal} aria-label="Decrease bet by 5">-5</button>
+					<button class="arc-btn arc-btn-ghost tone-red px-2.5" onclick={() => bumpBet(-1)} disabled={!canDeal} aria-label="Decrease bet by 1">-1</button>
+					<div class="relative min-w-20 flex-1">
+						<input
+							type="number"
+							inputmode="numeric"
+							min="1"
+							max={maxBet}
+							step="1"
+							bind:value={bet}
+							onblur={onBetBlur}
+							class="arc-input tone-orange w-full px-3 py-1 pr-8 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 							disabled={!canDeal}
-							aria-label="Decrease bet by 5"
-						>
-							-5
-						</button>
-						<div class="w-px bg-white/10"></div>
-						<button
-							class="px-3 py-2 text-sm text-rose-400/90 hover:bg-white/10 active:scale-[0.98] transition disabled:opacity-50"
-							onclick={() => bumpBet(-1)}
-							disabled={!canDeal}
-							aria-label="Decrease bet by 1"
-						>
-							-1
-						</button>
-					</div>
-
-					<div class="flex items-center gap-2">
-						<div class="relative flex-1">
-							<input
-								type="number"
-								inputmode="numeric"
-								min="1"
-								max={maxBet}
-								step="1"
-								bind:value={bet}
-								onblur={onBetBlur}
-								class="w-full rounded-lg bg-white/10 border border-white/10 px-3 py-2 text-white/90 outline-hidden focus:border-white/20 focus:bg-white/15"
-								disabled={!canDeal}
-								aria-label="Bet amount"
-							/>
-							<div class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-								<Chip size={16} class="fill-white/40" />
-							</div>
-						</div>
-
-						<div class="inline-flex rounded-lg overflow-hidden border border-white/10 bg-white/5">
-							<button
-								class="px-3 py-2 text-sm text-emerald-400/90 hover:bg-white/10 active:scale-[0.98] transition disabled:opacity-50"
-								onclick={() => bumpBet(1)}
-								disabled={!canDeal}
-								aria-label="Increase bet by 1"
-							>
-								+1
-							</button>
-							<div class="w-px bg-white/10"></div>
-							<button
-								class="px-3 py-2 text-sm text-emerald-400/90 hover:bg-white/10 active:scale-[0.98] transition disabled:opacity-50"
-								onclick={() => bumpBet(5)}
-								disabled={!canDeal}
-								aria-label="Increase bet by 5"
-							>
-								+5
-							</button>
+							aria-label="Bet amount"
+						/>
+						<div class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-neon-yellow">
+							<Chip size={16} class="fill-current" />
 						</div>
 					</div>
-
-					<button
-						class="px-5 py-2 rounded-lg text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-50"
-						onclick={startRound}
-						disabled={!canDeal}
-					>
-						Deal
-					</button>
+					<button class="arc-btn arc-btn-ghost tone-lime px-2.5" onclick={() => bumpBet(1)} disabled={!canDeal} aria-label="Increase bet by 1">+1</button>
+					<button class="arc-btn arc-btn-ghost tone-lime px-2.5" onclick={() => bumpBet(5)} disabled={!canDeal} aria-label="Increase bet by 5">+5</button>
+					<button class="arc-btn tone-yellow w-full sm:w-auto" onclick={startRound} disabled={!canDeal}>Deal</button>
 				</div>
 
-				<div class="flex flex-wrap gap-2 items-center justify-between">
+				<div class="flex flex-wrap items-center justify-between gap-3">
 					<div class="flex flex-wrap gap-2">
-						<button
-							class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 active:scale-95 transition text-sm text-white/85 disabled:opacity-50"
-							onclick={() => setBetSafe(1)}
-							disabled={!canDeal}
-						>
-							Min
-						</button>
-						<button
-							class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 active:scale-95 transition text-sm text-white/85 disabled:opacity-50"
-							onclick={() => setBetSafe(Math.floor(maxBet / 2))}
-							disabled={!canDeal}
-						>
-							Half
-						</button>
-						<button
-							class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 active:scale-95 transition text-sm text-white/85 disabled:opacity-50"
-							onclick={() => setBetSafe(maxBet)}
-							disabled={!canDeal}
-						>
-							Max
-						</button>
+						<button class="arc-btn arc-btn-ghost tone-violet px-3 py-2" onclick={() => setBetSafe(1)} disabled={!canDeal}>Min</button>
+						<button class="arc-btn arc-btn-ghost tone-violet px-3 py-2" onclick={() => setBetSafe(Math.floor(maxBet / 2))} disabled={!canDeal}>Half</button>
+						<button class="arc-btn arc-btn-ghost tone-violet px-3 py-2" onclick={() => setBetSafe(maxBet)} disabled={!canDeal}>Max</button>
 					</div>
 
-					<div class="flex flex-row text-xs text-white/45">
-						<span class="hidden md:inline">You can place a m</span><span class="md:hidden">M</span>ax bet of <div class="flex items-center gap-1 neutral"><Chip size={14} class="ml-1.5 fill-yellow-500" />{maxBet}</div>
-					</div>
+					<p class="flex items-center gap-1.5 text-lg leading-none text-dim">
+						Max bet <Chip size={13} class="fill-neon-yellow" /><span class="text-neon-yellow">{maxBet}</span>
+					</p>
 				</div>
 			</div>
 		{/if}
 
-
-		<div class="grid gap-4">
+		<div class="grid gap-5">
 			<Hand title="Dealer" cards={gs.dealer} hideHole={gs.round === "playing"} roundId={roundId} />
 
 			{#each gs.playerHands as h, i (i)}
-				<div class="relative">
-					<Hand
-						title={gs.playerHands.length > 1
-							? `You (Hand ${i + 1}${gs.round === "playing" && i === gs.activeHand ? " •" : ""})`
-							: "You"}
-						cards={h}
-						roundId={roundId}
-						active={gs.round === "playing" && i === gs.activeHand}
-						shake={$playerHandValues[i]?.busted ?? false}
-						sparkle={gs.round === "done" && gs.outcome === "player_blackjack" && i === 0}
-					/>
-				</div>
+				<Hand
+					title={gs.playerHands.length > 1 ? `You · hand ${i + 1}` : "You"}
+					cards={h}
+					roundId={roundId}
+					active={gs.round === "playing" && i === gs.activeHand}
+					shake={$playerHandValues[i]?.busted ?? false}
+					sparkle={gs.round === "done" && gs.outcome === "player_blackjack" && i === 0}
+				/>
 			{/each}
 		</div>
 
-		<div class="flex flex-wrap gap-2">
-			<button
-				class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-				onclick={doHit}
-				disabled={!canHit}
-			>
-				Hit
-			</button>
-
-			<button
-				class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-				onclick={doStand}
-				disabled={!canStand}
-			>
-				Stand
-			</button>
-
-			<button
-				class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-				onclick={doDouble}
-				disabled={!canDouble}
-			>
-				Double
-			</button>
-
+		<div class="grid grid-cols-3 gap-3" class:grid-cols-4={canSplit}>
+			<button class="arc-btn tone-lime" onclick={doHit} disabled={!canHit}>Hit</button>
+			<button class="arc-btn tone-red" onclick={doStand} disabled={!canStand}>Stand</button>
+			<button class="arc-btn tone-yellow" onclick={doDouble} disabled={!canDouble}>Double</button>
 			{#if canSplit}
-				<button
-					class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-					onclick={doSplit}
-				>
-					Split
-				</button>
+				<button class="arc-btn tone-cyan" onclick={doSplit}>Split</button>
 			{/if}
 		</div>
 	</div>
@@ -519,12 +417,6 @@
 <style>
 	.chipShimmer {
 		position: relative;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		padding: 2px 6px;
-		border-radius: 8px;
-		background: rgba(255, 255, 255, 0.06);
 		overflow: hidden;
 		isolation: isolate;
 	}
@@ -563,19 +455,19 @@
 	}
 
 	.chipDelta {
-		font-size: 0.7rem;
+		font-family: var(--font-pixel);
+		font-size: 0.55rem;
 		line-height: 1;
-		padding: 2px 6px;
-		border-radius: 999px;
-		background: rgba(0, 0, 0, 0.35);
-		backdrop-filter: blur(6px);
+		padding: 3px 5px;
+		border: 2px solid #000;
+		background: var(--color-ink);
 	}
 
 	.chipDelta.pos {
-		color: rgba(52, 211, 153, 0.95);
+		color: var(--color-neon-lime);
 	}
 	.chipDelta.neg {
-		color: rgba(244, 63, 94, 0.95);
+		color: var(--color-neon-red);
 	}
 
 	@keyframes chipDeltaPop {

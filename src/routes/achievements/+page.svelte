@@ -1,48 +1,18 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Check, CircleQuestionMark, Lock, Sparkles } from "@lucide/svelte";
+	import { Check, CircleQuestionMark, Lock, Trophy } from "@lucide/svelte";
 	import { ACHIEVEMENTS, achievements, refreshAchievements, unlockAchievement } from "#lib/achievements.ts";
 	import type { AchievementCategory } from "#lib/achievements.ts";
 
 	const categoryOrder: AchievementCategory[] = ["arcade", "tictactoe", "sudoku", "snake", "blackjack", "minesweeper"];
 
-	const categoryMeta: Record<AchievementCategory, { label: string; eyebrow: string; class: string; bar: string }> = {
-		arcade: {
-			label: "Arcade",
-			eyebrow: "Cabinet-wide",
-			class: "text-amber-300 border-amber-400/30 bg-amber-500/10",
-			bar: "from-[#ecba16] to-amber-400"
-		},
-		tictactoe: {
-			label: "Tic-Tac-Toe",
-			eyebrow: "Lines & traps",
-			class: "text-sky-300 border-sky-400/30 bg-sky-500/10",
-			bar: "from-sky-300 to-emerald-300"
-		},
-		sudoku: {
-			label: "Sudoku",
-			eyebrow: "Logic board",
-			class: "text-indigo-300 border-indigo-400/30 bg-indigo-500/10",
-			bar: "from-indigo-300 to-violet-300"
-		},
-		snake: {
-			label: "Snake",
-			eyebrow: "Score chase",
-			class: "text-emerald-300 border-emerald-400/30 bg-emerald-500/10",
-			bar: "from-emerald-300 to-lime-300"
-		},
-		blackjack: {
-			label: "Blackjack",
-			eyebrow: "Cards & chips",
-			class: "text-rose-300 border-rose-400/30 bg-rose-500/10",
-			bar: "from-rose-300 to-amber-300"
-		},
-		minesweeper: {
-			label: "Minesweeper",
-			eyebrow: "Flags & nerve",
-			class: "text-cyan-300 border-cyan-400/30 bg-cyan-500/10",
-			bar: "from-cyan-300 to-blue-300"
-		}
+	const categoryMeta: Record<AchievementCategory, { label: string; eyebrow: string; tone: string }> = {
+		arcade: { label: "Arcade", eyebrow: "Cabinet-wide", tone: "tone-yellow" },
+		tictactoe: { label: "Tic-Tac-Toe", eyebrow: "Lines & traps", tone: "tone-pink" },
+		sudoku: { label: "Sudoku", eyebrow: "Logic board", tone: "tone-violet" },
+		snake: { label: "Snake", eyebrow: "Score chase", tone: "tone-lime" },
+		blackjack: { label: "Blackjack", eyebrow: "Cards & chips", tone: "tone-orange" },
+		minesweeper: { label: "Minesweeper", eyebrow: "Flags & nerve", tone: "tone-cyan" }
 	};
 
 	onMount(() => {
@@ -74,88 +44,85 @@
 	};
 </script>
 
-<main class="max-w-[96vw] mx-auto min-h-screen flex flex-col items-center mt-20 md:mt-10 mb-6">
-	<section class="relative w-full max-w-7xl">
-		<header class="mb-3 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+<!-- 20-segment meter, like an arcade power bar. -->
+{#snippet meter(pct: number, segments = 20)}
+	<div class="flex gap-0.5" role="presentation">
+		{#each Array.from({ length: segments }, (_, n) => n) as n (n)}
+			<span class={`h-3 flex-1 border border-black ${n < Math.ceil((pct / 100) * segments) ? "bg-(--tone)" : "bg-ink"}`}></span>
+		{/each}
+	</div>
+{/snippet}
+
+<main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
+	<section class="mx-auto w-full max-w-7xl">
+		<header class="mb-8 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
 			<div class="min-w-0">
-				<p class="flex items-center gap-2 text-indigo-300 uppercase tracking-[0.25em] text-xs mb-2">
-					<Sparkles size="14" />
-					Local progress
-				</p>
-				<h1 class="flex items-center gap-3 font-impact text-5xl sm:text-6xl tracking-wide bg-linear-to-b from-white to-neutral-500 bg-clip-text text-transparent">
-					Achievements
-				</h1>
-				<p class="mt-2 max-w-2xl text-neutral-400 text-sm leading-relaxed">
+				<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Local progress</p>
+				<h1 class="arc-title tone-yellow mt-4 text-3xl sm:text-5xl">Trophies</h1>
+				<p class="mt-4 max-w-2xl text-xl leading-snug text-dim">
 					Local-only trophies for doing arcade things. No accounts, no leaderboard pressure.
 				</p>
 			</div>
 
-			<div class="w-full rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-3 lg:w-[22rem]">
-				<div class="mb-2 flex items-center justify-between gap-3">
-					<p class="text-neutral-200 text-sm font-semibold">{unlocked} / {ACHIEVEMENTS.length} unlocked</p>
-					<p class="text-neutral-500 text-xs uppercase tracking-[0.18em]">{percent}%</p>
+			<div class="arc-panel tone-yellow w-full p-4 lg:w-[24rem]">
+				<div class="mb-3 flex items-center justify-between gap-3">
+					<p class="font-pixel-label flex items-center gap-2 text-[0.55rem] text-(--tone)">
+						<Trophy size={14} strokeWidth={2.5} />
+						<span>{unlocked} / {ACHIEVEMENTS.length} unlocked</span>
+					</p>
+					<p class="font-pixel-label text-[0.55rem] text-phosphor tabular-nums">{percent}%</p>
 				</div>
-				<div class="h-2 w-full overflow-hidden rounded-full bg-neutral-950/70 ring-1 ring-white/10">
-					<div
-						class="h-full rounded-full bg-linear-to-r from-[#ecba16] via-amber-400 to-emerald-400 transition-[width]"
-						style={`width:${percent}%`}
-					></div>
-				</div>
+				{@render meter(percent)}
 			</div>
 		</header>
 
-		<section class="grid items-start gap-3 lg:grid-cols-[repeat(auto-fit,minmax(30rem,1fr))]">
+		<section class="grid items-start gap-6 lg:grid-cols-[repeat(auto-fit,minmax(30rem,1fr))]">
 			{#each groupedAchievements as group (group.category)}
-				<section class="relative overflow-visible rounded-2xl border border-neutral-800 bg-neutral-950/75 p-2 shadow-xl shadow-black/20">
-					<div class="relative mb-2">
-						<div class="flex min-w-0 items-center gap-2">
-							<h2 class="truncate text-base font-semibold text-neutral-100">{categoryMeta[group.category].label}</h2>
-							<p class="hidden truncate text-[0.58rem] font-semibold uppercase tracking-[0.18em] text-neutral-600 sm:block">{categoryMeta[group.category].eyebrow}</p>
-							<div class={`ml-auto shrink-0 rounded-full border px-2 py-0.5 text-[0.58rem] font-semibold uppercase tracking-[0.12em] ${categoryMeta[group.category].class}`}>
-								{group.done}/{group.total}
-							</div>
+				{@const meta = categoryMeta[group.category]}
+				<section class={`arc-panel p-3 sm:p-4 ${meta.tone}`}>
+					<div class="mb-3">
+						<div class="flex min-w-0 items-center gap-3">
+							<h2 class="arc-title truncate text-[0.75rem] text-(--tone)">{meta.label}</h2>
+							<p class="hidden truncate text-lg leading-none text-faint sm:block">{meta.eyebrow}</p>
+							<span class="arc-chip ml-auto shrink-0 tabular-nums">{group.done}/{group.total}</span>
 						</div>
-						<div class="mt-1.5 h-1 overflow-hidden rounded-full bg-neutral-900 ring-1 ring-white/10">
-							<div class={`h-full rounded-full bg-linear-to-r ${categoryMeta[group.category].bar}`} style={`width:${group.percent}%`}></div>
-						</div>
+						<div class="mt-3">{@render meter(group.percent, 24)}</div>
 					</div>
 
-					<div class="relative grid gap-1.5 sm:grid-cols-2 min-[70rem]:grid-cols-3">
+					<div class="grid gap-2 sm:grid-cols-2">
 						{#each group.items as achievement (achievement.id)}
 							<article
-								class={`group/card relative overflow-visible rounded-lg border px-2 py-1.5 transition ${
+								class={`relative border-2 px-2.5 py-2 ${
 									achievement.unlocked
-										? "border-indigo-400/35 bg-linear-to-br from-neutral-950/75 via-neutral-950/45 to-indigo-950/25 shadow-lg shadow-indigo-950/20"
-										: "border-neutral-700/80 bg-neutral-900/95 shadow-md shadow-black/20"
+										? "border-(--tone) bg-(--tone)/10"
+										: "border-line bg-ink/70"
 								}`}
 							>
-								<div
-									class={`pointer-events-none absolute inset-x-5 top-0 h-px transition ${
-										achievement.unlocked ? "bg-linear-to-r from-transparent via-[#ecba16]/80 to-transparent" : "bg-transparent"
-									}`}
-								></div>
 								<div class="flex min-h-7 items-center justify-between gap-2">
-									<h3 class={`min-w-0 flex-1 text-[0.78rem] font-semibold leading-snug ${achievement.unlocked ? "text-neutral-100" : "text-neutral-200"}`}>
+									<h3 class={`min-w-0 flex-1 text-lg leading-tight break-words ${achievement.unlocked ? "text-phosphor" : "text-faint"}`}>
 										{achievement.title}
 									</h3>
 									<div class="flex shrink-0 items-center gap-1">
-										<div class={`grid h-5 w-5 place-items-center rounded-md ring-1 ${achievement.unlocked ? "bg-emerald-500/10 ring-emerald-400/30" : "bg-neutral-950 ring-neutral-600/70"}`}>
+										<div
+											class={`grid size-6 place-items-center border-2 ${achievement.unlocked ? "border-black bg-(--tone) text-ink" : "border-line bg-ink text-faint"}`}
+											title={achievement.unlocked ? "Unlocked" : "Locked"}
+										>
 											{#if achievement.unlocked}
-												<Check size="12" class="stroke-emerald-300" />
+												<Check size="13" strokeWidth={3} />
 											{:else}
-												<Lock size="12" class="stroke-neutral-300" />
+												<Lock size="12" strokeWidth={2.5} />
 											{/if}
 										</div>
 										<button
 											type="button"
-											class="peer grid h-5 w-5 place-items-center rounded-md bg-neutral-950 text-neutral-300 ring-1 ring-neutral-600/70 transition hover:text-indigo-200 hover:ring-indigo-300/50 focus:outline-hidden focus-visible:text-indigo-200 focus-visible:ring-indigo-300/70"
+											class="peer grid size-6 place-items-center border-2 border-line bg-ink text-dim hover:border-(--tone) hover:text-(--tone) focus-visible:border-(--tone) focus-visible:text-(--tone)"
 											aria-label={`Achievement clue: ${achievement.description}`}
 										>
-											<CircleQuestionMark size="12" />
+											<CircleQuestionMark size="13" strokeWidth={2.5} />
 										</button>
-										<div class="pointer-events-none absolute right-2 top-10 z-20 w-48 rounded-xl border border-indigo-400/25 bg-slate-950/95 p-3 text-xs leading-relaxed text-neutral-300 opacity-0 shadow-xl shadow-black/30 transition peer-hover:opacity-100 peer-focus:opacity-100">
-											<p>{achievement.description}</p>
-											<p class="mt-2 text-[0.62rem] uppercase tracking-[0.16em] text-neutral-500">{formatUnlockedAt(achievement.unlockedAt)}</p>
+										<div class="arc-panel pointer-events-none absolute top-11 right-1 z-20 w-56 p-3 opacity-0 transition-opacity peer-hover:opacity-100 peer-focus:opacity-100">
+											<p class="text-lg leading-snug text-phosphor">{achievement.description}</p>
+											<p class="font-pixel-label mt-2 text-[0.45rem] text-(--tone)">{formatUnlockedAt(achievement.unlockedAt)}</p>
 										</div>
 									</div>
 								</div>

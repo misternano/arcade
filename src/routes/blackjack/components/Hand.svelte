@@ -37,23 +37,25 @@
 </script>
 
 <div
-	class="rounded-xl border border-white/10 bg-white/5 p-4 handWrap"
-	class:activeGlow={active}
+	class={`arc-panel p-4 ${active ? "tone-yellow" : ""}`}
 	class:bustShake={shake}
 >
-	<div class="flex items-center justify-between mb-3">
-		<div class="font-semibold">{title}</div>
+	<div class="mb-3 flex items-center justify-between gap-3">
+		<div class={`font-pixel-label text-[0.55rem] ${active ? "text-neon-yellow" : "text-phosphor"}`}>
+			{#if active}<span class="animate-blink">▶</span>{/if}
+			{title}
+		</div>
 
-		<div class="text-sm text-white/70">
+		<div class={`arc-chip tabular-nums ${computedValue.busted && !(hideHole && cards.length >= 2) ? "tone-red" : "tone-orange"}`}>
 			{#if hideHole && cards.length >= 2}
-				{computedShownValue.total}
+				{computedShownValue.total} + ?
 			{:else}
-				{computedValue.total}{computedValue.soft ? " (soft)" : ""}
+				{computedValue.total}{computedValue.soft ? " soft" : ""}{computedValue.busted ? " bust" : ""}
 			{/if}
 		</div>
 	</div>
 
-	<div class="relative flex flex-wrap gap-2">
+	<div class="arc-well relative flex min-h-24 flex-wrap gap-2 p-2 sm:min-h-28">
 		{#if sparkle}
 			<span class="spark s1"></span>
 			<span class="spark s2"></span>
@@ -83,9 +85,7 @@
 		left: 0.6rem;
 		width: 0.35rem;
 		height: 0.35rem;
-		border-radius: 9999px;
-		background: rgba(255,255,255,0.8);
-		filter: blur(0.2px);
+		background: var(--color-neon-yellow);
 		opacity: 0;
 		pointer-events: none;
 	}

@@ -7,6 +7,8 @@ export type GameMeta = {
 	name: string
 	path: string
 	tagline: string
+	/** Accent utility class from app.css (tone-*), used by the retro theme. */
+	tone: string
 }
 
 export const GAMES: GameMeta[] = [
@@ -14,31 +16,36 @@ export const GAMES: GameMeta[] = [
 		slug: "tictactoe",
 		name: "Tic-Tac-Toe",
 		path: "/tictactoe",
-		tagline: "Quick online duels — read the board, steal the win."
+		tagline: "Quick online duels — read the board, steal the win.",
+		tone: "tone-pink"
 	},
 	{
 		slug: "sudoku",
 		name: "Sudoku",
 		path: "/sudoku",
-		tagline: "Daily logic, clean interface, full keyboard support."
+		tagline: "Daily logic, clean interface, full keyboard support.",
+		tone: "tone-violet"
 	},
 	{
 		slug: "snake",
 		name: "Snake",
 		path: "/snake",
-		tagline: "Classic arcade survival. Chase the length, dodge yourself."
+		tagline: "Classic arcade survival. Chase the length, dodge yourself.",
+		tone: "tone-lime"
 	},
 	{
 		slug: "blackjack",
 		name: "Black Jack",
 		path: "/blackjack",
-		tagline: "Hit, stand, double — chase 21 without busting."
+		tagline: "Hit, stand, double — chase 21 without busting.",
+		tone: "tone-orange"
 	},
 	{
 		slug: "minesweeper",
 		name: "Minesweeper",
 		path: "/minesweeper",
-		tagline: "Clear the grid. Trust the numbers. Don't explode."
+		tagline: "Clear the grid. Trust the numbers. Don't explode.",
+		tone: "tone-cyan"
 	}
 ] as const
 

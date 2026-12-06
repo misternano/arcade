@@ -18,6 +18,8 @@
 		"lint": "eslint ."
 	},
 	"dependencies": {
+		"@fontsource/press-start-2p": "^5.3.1",
+		"@fontsource/vt323": "^5.3.1",
 		"@lucide/svelte": "^1.88.0",
 		"svelte-gestures": "^5.2.2"
 	},

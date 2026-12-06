@@ -15,19 +15,21 @@
 		headX,
 		headY
 	}: Props = $props();
+
+	const pad = (n: number) => String(n).padStart(4, "0")
 </script>
 
-<div>
-	<div class="flex justify-between">
-		<p class="font-medium bg-linear-to-b from-emerald-500 to-emerald-800 bg-clip-text text-transparent text-md font-impact">
-			SCORE <span class="font-impact font-medium text-md text-center text-white">{score}</span>
+<div class="arc-panel tone-lime p-1.5 sm:p-3">
+	<div class="mb-2.5 flex justify-between gap-6 px-0.5">
+		<p class="font-pixel text-[0.625rem] text-neon-lime">
+			SCORE <span class="arc-glow text-phosphor tabular-nums">{pad(score)}</span>
 		</p>
-		<p class="font-medium bg-linear-to-b from-emerald-500 to-emerald-800 bg-clip-text text-transparent text-md font-impact">
-			HI SCORE <span class="font-impact font-medium text-md text-center text-white">{highestScore}</span>
+		<p class="font-pixel text-[0.625rem] text-neon-yellow">
+			HI <span class="arc-glow text-phosphor tabular-nums">{pad(highestScore)}</span>
 		</p>
 	</div>
 
-	<div class="w-full flex border-2 border-double rounded-xl">
+	<div class="arc-well flex w-full">
 		{#each board as row, y}
 			<div>
 				{#each row as square, x}

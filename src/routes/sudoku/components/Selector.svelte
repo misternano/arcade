@@ -8,25 +8,28 @@
 	}
 
 	let { noteMode, toggleNoteMode, onNumberSelect }: Props = $props();
+
+	const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 </script>
 
-<div class="max-w-[90vw] mx-auto flex flex-wrap justify-center gap-2 mt-6 font-anton">
-	{#each Array(9) as _, i}
+<div class="mx-auto mt-8 grid w-fit grid-cols-5 gap-3 sm:grid-cols-10">
+	{#each DIGITS as d (d)}
 		<button
 			type="button"
-			class=" flex flex-row text-2xl items-center gap-2 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-			onclick={() => onNumberSelect(i + 1)}
+			class="arc-btn tone-violet size-12 p-0 text-sm"
+			onclick={() => onNumberSelect(d)}
 		>
-			{i + 1}
+			{d}
 		</button>
 	{/each}
 	<button
 		type="button"
-		class={`flex flex-row items-center gap-2 px-2.5 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60 ${noteMode && "bg-indigo-700 ring-3"}`}
+		class={`arc-btn size-12 p-0 ${noteMode ? "tone-yellow" : "arc-btn-ghost tone-yellow"}`}
 		onclick={toggleNoteMode}
 		aria-pressed={noteMode}
 		aria-label="Toggle note mode"
+		title="Notes"
 	>
-		<NotebookPen size="24" />
+		<NotebookPen size="20" strokeWidth={2.5} />
 	</button>
 </div>

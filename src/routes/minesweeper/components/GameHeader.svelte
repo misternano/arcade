@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { minesweeper, minesLeft, elapsedSeconds, DIFFICULTIES, clampCustomDifficulty, type DifficultyKey } from "../lib/util";
 	import { onDestroy } from "svelte";
-	import { Bomb, Clock } from "@lucide/svelte";
+	import { Bomb, Clock, Frown, Laugh, Smile } from "@lucide/svelte";
 
 	let customRows = $state(16);
 	let customCols = $state(16);
@@ -49,75 +49,54 @@
 	};
 </script>
 
-<div class="w-full flex flex-col gap-3 md:gap-4">
-	<div class="flex flex-row justify-between gap-2">
-		<div class="flex flex-row gap-2 w-full md:w-auto">
-			<div class="flex flex-row gap-2">
-				<div class="flex flex-col items-center gap-2">
-					<select class="px-3 py-2 rounded-md bg-neutral-950/40 ring-1 ring-neutral-800 hover:ring-neutral-600 focus:outline-hidden" bind:value={selectedDifficulty} onchange={onDifficultyChange}>
-						<option value="beginner">{DIFFICULTIES.beginner.label}</option>
-						<option value="intermediate">{DIFFICULTIES.intermediate.label}</option>
-						<option value="expert">{DIFFICULTIES.expert.label}</option>
-						<option value="custom">Custom</option>
-					</select>
-				</div>
-			</div>
+<div class="arc-panel tone-cyan flex w-full flex-col gap-3 p-3">
+	<div class="flex items-center justify-between gap-3">
+		<div class="flex items-center gap-1.5 border-2 border-black bg-ink px-2 py-1.5 font-pixel text-xs text-neon-red shadow-[inset_2px_2px_0_rgb(0_0_0/0.6)]" title="Mines left">
+			<Bomb size={14} strokeWidth={2.5} />
+			<span class="sr-only">Mines: </span>
+			<span class="arc-glow tabular-nums">{String(Math.max(0, $minesLeft)).padStart(3, "0")}</span>
+		</div>
 
-			{#if selectedDifficulty === "custom"}
-				<div class="flex flex-wrap items-center gap-2">
-					<div class="flex items-center gap-2 px-3 py-2 rounded-md bg-neutral-950/40 ring-1 ring-neutral-800">
-						<input
-							class="w-14 bg-transparent focus:outline-hidden text-neutral-200 tabular-nums"
-							type="number"
-							min="5"
-							max="40"
-							bind:value={customRows}
-							oninput={scheduleApplyCustom}
-						/>
-						<span class="text-neutral-500">×</span>
-						<input
-							class="w-14 bg-transparent focus:outline-hidden text-neutral-200 tabular-nums"
-							type="number"
-							min="5"
-							max="60"
-							bind:value={customCols}
-							oninput={scheduleApplyCustom}
-						/>
-						<span class="text-neutral-500">•</span>
-						<input
-							class="w-16 bg-transparent focus:outline-hidden text-neutral-200 tabular-nums"
-							type="number"
-							min="1"
-							bind:value={customMines}
-							oninput={scheduleApplyCustom}
-						/>
-					</div>
-
-					<button
-						type="button"
-						onclick={() => startPreset("custom")}
-						class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-					>
-						Apply
-					</button>
-				</div>
+		<button
+			type="button"
+			class="arc-btn tone-yellow size-10 p-0"
+			onclick={() => startPreset(selectedDifficulty)}
+			aria-label="New game"
+			title="New game"
+		>
+			{#if $minesweeper.status === "lost"}
+				<Frown size={20} strokeWidth={2.5} />
+			{:else if $minesweeper.status === "won"}
+				<Laugh size={20} strokeWidth={2.5} />
+			{:else}
+				<Smile size={20} strokeWidth={2.5} />
 			{/if}
+		</button>
+
+		<div class="flex items-center gap-1.5 border-2 border-black bg-ink px-2 py-1.5 font-pixel text-xs text-neon-red shadow-[inset_2px_2px_0_rgb(0_0_0/0.6)]" title="Time">
+			<Clock size={14} strokeWidth={2.5} />
+			<span class="sr-only">Time:</span>
+			<span class="arc-glow tabular-nums">{formatTime($elapsedSeconds)}</span>
 		</div>
+	</div>
 
-		<div class="flex flex-wrap gap-2 justify-center md:justify-end items-center">
-			<div class="flex items-center gap-2 text-xs text-white/70">
-				<div class="flex items-center gap-1 border border-white/10 bg-white/5 rounded-lg py-0.5 px-1.5">
-					<Bomb size={14} />
-					<span>Mines: </span>
-					<span>{ $minesLeft }</span>
-				</div>
+	<div class="flex flex-wrap items-center justify-center gap-2">
+		<select class="arc-input px-2 py-0.5 text-xl" bind:value={selectedDifficulty} onchange={onDifficultyChange} aria-label="Difficulty">
+			<option value="beginner">{DIFFICULTIES.beginner.label}</option>
+			<option value="intermediate">{DIFFICULTIES.intermediate.label}</option>
+			<option value="expert">{DIFFICULTIES.expert.label}</option>
+			<option value="custom">Custom</option>
+		</select>
 
-				<div class="flex items-center gap-1 border border-white/10 bg-white/5 rounded-lg py-0.5 px-1.5">
-					<Clock size={14} />
-					<span>Time:</span>
-					<span>{formatTime($elapsedSeconds)}</span>
-				</div>
+		{#if selectedDifficulty === "custom"}
+			<div class="arc-input flex items-center gap-1.5 px-2 py-0.5 text-xl">
+				<input class="w-12 bg-transparent tabular-nums outline-hidden" type="number" min="5" max="40" aria-label="Rows" bind:value={customRows} oninput={scheduleApplyCustom} />
+				<span class="text-faint">×</span>
+				<input class="w-12 bg-transparent tabular-nums outline-hidden" type="number" min="5" max="60" aria-label="Columns" bind:value={customCols} oninput={scheduleApplyCustom} />
+				<span class="text-faint">•</span>
+				<input class="w-14 bg-transparent tabular-nums outline-hidden" type="number" min="1" aria-label="Mines" bind:value={customMines} oninput={scheduleApplyCustom} />
 			</div>
-		</div>
+			<button type="button" onclick={() => startPreset("custom")} class="arc-btn px-3 py-2">Apply</button>
+		{/if}
 	</div>
 </div>

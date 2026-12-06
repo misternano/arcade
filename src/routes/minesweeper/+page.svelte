@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Bomb } from "@lucide/svelte";
 	import { Board, GameHeader } from "./components";
 	import { minesweeper } from "./lib/util";
 	import { onDestroy, onMount, untrack } from "svelte";
@@ -87,49 +86,26 @@
 </script>
 
 {#if debug}
-	<div class="sticky top-16 z-50">
-		<div class="absolute right-3 top-0 w-1/6 text-xs text-white/70 border border-white/10 bg-white/5 rounded-lg p-3 space-y-1">
-			<div class="flex justify-between">
-				<span>Minesweeper Debug Menu</span>
-				<span class="text-yellow-100">status: {$minesweeper.status}</span>
-			</div>
-			<br />
-			<div class="flex justify-between">
-				<span class="text-yellow-100">cell:</span>
-				<span>{hoveredLabel}</span>
-			</div>
-			<br />
-			<button
-				type="button"
-				onclick={reset}
-				class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-			>
-				Reset
-			</button>
+	<div class="arc-panel tone-yellow fixed top-20 right-4 z-40 w-60 space-y-1 p-3 text-lg leading-tight">
+		<div class="flex justify-between">
+			<span class="font-pixel-label text-[0.5rem] text-neon-yellow">Debug</span>
+			<span>status: {$minesweeper.status}</span>
 		</div>
+		<div class="flex justify-between"><span class="text-dim">cell</span><span>{hoveredLabel}</span></div>
+		<button type="button" onclick={reset} class="arc-btn tone-yellow mt-2 w-full">Reset</button>
 	</div>
 {/if}
 
-<header class="relative mt-32 md:mt-0">
-	<h1 class="flex flex-row items-baseline w-fit mx-auto font-impact font-medium text-4xl text-center my-16">
-		<span class="bg-linear-to-b from-blue-500 to-white bg-clip-text text-transparent">Mine</span>
-		<Bomb size={20} class="fill-slate-900 stroke-white" />
-		<span class="bg-linear-to-b from-blue-500 to-white bg-clip-text text-transparent">sweeper</span>
-	</h1>
-	{#if $minesweeper.status === "won" || $minesweeper.status === "lost"}
-		<div
-			class="-z-10 absolute -top-1/2 md:-translate-y-1/4 w-full text-center font-medium bg-linear-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent"
-		>
-			<h2 class="text-7xl md:text-9xl font-impact">{$minesweeper.status === "won" ? "WINNER" : "GAME OVER"}</h2>
-		</div>
-	{/if}
-</header>
+<main class="min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
+	<header class="mb-8 text-center">
+		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Flags &amp; nerve</p>
+		<h1 class="arc-title tone-cyan mt-4 text-2xl min-[400px]:text-3xl sm:text-5xl">Minesweeper</h1>
+	</header>
 
-<main class="flex items-center justify-center">
-	<div class="w-fit flex flex-col items-center justify-center gap-6">
+	<div class="mx-auto flex w-fit max-w-full flex-col items-center gap-5">
 		<GameHeader />
 
-		<div class="relative">
+		<div class="relative max-w-full">
 			<Board
 				grid={$minesweeper.grid}
 				status={$minesweeper.status}
@@ -141,27 +117,23 @@
 			/>
 
 			{#if $minesweeper.status === "won" || $minesweeper.status === "lost"}
-				<div class="absolute inset-0 flex items-center justify-center">
-					<div class="absolute inset-0 bg-black/50 rounded-xl"></div>
-					<div class="relative z-10 w-[min(28rem,90vw)] rounded-xl bg-neutral-950/80 ring-1 ring-neutral-700 p-6 text-center">
-						<div class="font-impact text-4xl">
-							{$minesweeper.status === "won" ? "YOU WIN" : "BOOM"}
-						</div>
-						<p class="mt-2 text-neutral-300">
+				<div class="absolute inset-0 z-20 grid place-items-center p-4">
+					<div class="absolute inset-0 bg-ink/70"></div>
+					<div class={`arc-panel animate-pop-in relative w-full max-w-sm p-6 text-center ${$minesweeper.status === "won" ? "tone-lime" : "tone-red"}`}>
+						<h2 class="arc-title text-2xl text-(--tone) sm:text-3xl">
+							{$minesweeper.status === "won" ? "You win" : "Boom"}
+						</h2>
+						<p class="mt-3 text-2xl leading-none text-phosphor">
 							{$minesweeper.status === "won" ? "Clean sweep. No guesses needed." : "That one was armed."}
 						</p>
-						<div class="mt-5 flex items-center justify-center gap-3">
-							<button
-								type="button"
-								onclick={reset}
-								class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-							>
-								Play again
-							</button>
-						</div>
+						<button type="button" onclick={reset} class="arc-btn tone-yellow mt-5">Play again</button>
 					</div>
 				</div>
 			{/if}
 		</div>
+
+		<p class="font-pixel-label text-center text-[0.5rem] leading-loose text-faint">
+			Click reveal · right-click flag · click a number to chord
+		</p>
 	</div>
 </main>
