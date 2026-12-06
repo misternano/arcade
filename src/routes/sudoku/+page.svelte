@@ -33,6 +33,7 @@
 		hadConflict = false
 		clearedCell = false
 		startedAt = Date.now()
+		unitsPrimed = false
 	}
 
 	const conflictSet: Set<string> = $derived(computeConflicts(board))
@@ -52,6 +53,66 @@
 		debugSolve ? board.flat().filter((cell, i) => cell.value !== null && cell.value !== debugSolve.grid[Math.floor(i / SIZE)][i % SIZE]).length : 0
 	)
 	const hasWon = $derived(isBoardComplete(board) && conflictSet.size === 0)
+
+	const still = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+
+	/** Every row, then every column, then every box, as its nine cells in reading order. */
+	const UNITS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+		...Array.from({ length: SIZE }, (_, r) => Array.from({ length: SIZE }, (_, c) => [r, c] as const)),
+		...Array.from({ length: SIZE }, (_, c) => Array.from({ length: SIZE }, (_, r) => [r, c] as const)),
+		...Array.from({ length: SIZE }, (_, b) =>
+			Array.from({ length: SIZE }, (_, k) => [Math.floor(b / 3) * 3 + Math.floor(k / 3), (b % 3) * 3 + (k % 3)] as const)
+		)
+	]
+	/** Units holding all nine digits. */
+	const completeUnits = $derived(
+		new Set(
+			UNITS.flatMap((unit, i) => {
+				const values = unit.map(([r, c]) => board[r][c].value)
+				return values.every((v) => v !== null) && new Set(values).size === SIZE ? [i] : []
+			})
+		)
+	)
+
+	// A row, column or box that has just been finished lifts off the board in a ripple, cell by cell.
+	let lifting = $state<ReadonlyMap<string, number>>(new Map())
+	let seenUnits = new Set<number>()
+	let unitsPrimed = false
+	let liftId = 0
+	$effect(() => {
+		const done = completeUnits
+		untrack(() => {
+			const fresh = [...done].filter((i) => !seenUnits.has(i))
+			seenUnits = new Set(done)
+			if (!unitsPrimed) {
+				unitsPrimed = true
+				return
+			}
+			if (!fresh.length || still) return
+			const next = new Map<string, number>()
+			for (const i of fresh) UNITS[i].forEach(([r, c], k) => next.set(cellKey(r, c), Math.max(next.get(cellKey(r, c)) ?? 0, k)))
+			lifting = next
+			const id = ++liftId
+			setTimeout(() => {
+				if (id === liftId) lifting = new Map()
+			}, 1000)
+		})
+	})
+
+	// The finished grid rolls a wave across itself before the victory card comes up.
+	let winShown = $state(false)
+	$effect(() => {
+		if (!hasWon) {
+			winShown = false
+			return
+		}
+		if (still) {
+			winShown = true
+			return
+		}
+		const timer = setTimeout(() => (winShown = true), 1500)
+		return () => clearTimeout(timer)
+	})
 
 	$effect.pre(() => {
 		if (conflictSet.size > 0) hadConflict = true
@@ -213,10 +274,12 @@
 									{@const cell = board[r][c]}
 									{@const selected = selectedRow === r && selectedCol === c}
 									{@const conflict = conflictSet.has(cellKey(r, c))}
+									{@const lift = lifting.get(cellKey(r, c))}
 									<button
 										type="button"
 										data-conflict={conflict || undefined}
-										class={`cell relative grid aspect-square place-items-center leading-none outline-hidden transition-colors duration-75
+										style={`--lift: ${(lift ?? 0) * 45}ms; --wave: ${(r + c) * 50}ms`}
+										class={`cell relative grid${cell.fixed ? " given" : ""}${lift !== undefined ? " unitLift" : ""}${hasWon ? " winWave" : ""} aspect-square place-items-center leading-none outline-hidden transition-colors duration-75
 											${conflict
 												? "bg-neon-red/25 text-neon-red"
 												: selected
@@ -244,7 +307,9 @@
 											{/if}
 										{/if}
 										{#if cell.value !== null}
-											<span class="relative">{cell.value}</span>
+											{#key cell.value}
+												<span class="relative" class:placed={!cell.fixed}>{cell.value}</span>
+											{/key}
 										{:else if cell.notes.length > 0}
 											<span class="absolute inset-0 grid grid-cols-3 grid-rows-3 p-0.5 text-[0.7rem] leading-none text-dim sm:text-base">
 												{#each DIGITS as digit}
@@ -260,7 +325,7 @@
 				{/each}
 			</div>
 
-			{#if hasWon}
+			{#if winShown}
 				<div class="absolute inset-0 z-20 grid place-items-center p-4">
 					<div class="absolute inset-0 bg-ink/70"></div>
 					<div class="arc-panel tone-lime animate-pop-in relative p-6 text-center">
@@ -279,3 +344,60 @@
 		Arrows move · 1-9 fill · Space notes · Del erase
 	</p>
 </main>
+
+<style>
+	/* The printed clues stand up off the board, bevelled light on top and dark below. */
+	.given {
+		box-shadow:
+			inset 2px 2px 0 rgb(255 255 255 / 0.14),
+			inset -3px -3px 0 rgb(0 0 0 / 0.55);
+		text-shadow: 1px 2px 0 rgb(0 0 0 / 0.6);
+	}
+
+	/* A digit drops onto its cell. */
+	.placed {
+		display: inline-block;
+		animation: place 260ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+	}
+
+	@keyframes place {
+		from {
+			transform: translateY(-10px) scale(1.7);
+			opacity: 0;
+		}
+		to {
+			transform: none;
+			opacity: 1;
+		}
+	}
+
+	/* Only the peak is set, so the cell starts and ends as it otherwise looks. */
+	@keyframes rise {
+		45% {
+			transform: translateY(-6px) scale(1.14);
+			box-shadow:
+				0 6px 0 rgb(0 0 0 / 0.55),
+				0 0 16px var(--color-neon-lime);
+			background-color: color-mix(in srgb, var(--color-neon-lime) 30%, var(--color-ink));
+			color: var(--color-phosphor);
+		}
+	}
+
+	.unitLift {
+		z-index: 10;
+		animation: rise 620ms ease-in-out var(--lift);
+	}
+
+	.winWave {
+		z-index: 10;
+		animation: rise 700ms ease-in-out var(--wave);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.placed,
+		.unitLift,
+		.winWave {
+			animation: none;
+		}
+	}
+</style>
