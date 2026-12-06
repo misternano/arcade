@@ -211,3 +211,19 @@ export const dropBounce = (t: number) => {
 	if (x < 0.8) return Math.sin(((x - 0.55) / 0.25) * Math.PI) * 0.14
 	return Math.sin(((x - 0.8) / 0.2) * Math.PI) * 0.04
 }
+
+/** The arcade's theme colours (see app.css), for scenes. */
+export const NEON = {
+	ink: 0x0b0916,
+	panel: 0x17132f,
+	line: 0x3b3373,
+	phosphor: 0xeeeaff,
+	pink: 0xff4fa8,
+	cyan: 0x3ee8ff,
+	yellow: 0xffd43b,
+	lime: 0x8cff5a,
+	orange: 0xff8a3d,
+	violet: 0xa98bff,
+	red: 0xff4d5e,
+	blue: 0x4f8dff
+} as const

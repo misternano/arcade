@@ -25,6 +25,8 @@
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
 	import { DebugPanel, RoomPanel } from "../components"
+	import Scene3D from "#lib/three/Scene3D.svelte"
+	import type { DotsData } from "./lib/scene3d"
 
 	type Mode = "cpu" | "local" | "online"
 	type Settings = { mode: Mode; level: CpuLevel; size: BoardSize }
@@ -242,6 +244,17 @@
 		safe: "bg-neon-violet/45",
 		gives: "bg-neon-red/55"
 	}
+	// The 3D layer: pegs, bars and blocks over the board once three.js is running.
+	let gridEl = $state<HTMLDivElement>()
+	let solid = $state(false)
+	const sceneData: DotsData = $derived({
+		board,
+		lastKey,
+		over,
+		winner: over && score[0] !== score[1] ? (score[0] > score[1] ? 0 : 1) : null
+	})
+	const loadScene = () => import("./lib/scene3d").then((m) => m.createDotsScene)
+
 	const track = $derived(`repeat(${board.size}, var(--dot) var(--cell)) var(--dot)`)
 </script>
 
@@ -288,18 +301,23 @@
 
 			<div class="arc-panel tone-red relative p-3 sm:p-5">
 				<div
-					class="grid [--dot:10px] sm:[--dot:12px]"
+					bind:this={gridEl}
+					class="relative grid [--dot:10px] sm:[--dot:12px]"
 					style={`--cell:min(4.75rem, calc((min(86vw, 34rem) - ${board.size + 1} * var(--dot)) / ${board.size})); grid-template-columns:${track}; grid-template-rows:${track};`}
 				>
 					{#each span as gr (gr)}
 						{#each span as gc (gc)}
 							{#if gr % 2 === 0 && gc % 2 === 0}
-								<span class="z-20 bg-phosphor shadow-[0_0_6px_rgb(238_234_255/0.6)]" aria-hidden="true"></span>
+								<span
+									class={`z-20 ${solid ? "" : "bg-phosphor shadow-[0_0_6px_rgb(238_234_255/0.6)]"}`}
+									data-dot={`${gr / 2}-${gc / 2}`}
+									aria-hidden="true"
+								></span>
 							{:else if gr % 2 === 1 && gc % 2 === 1}
 								{@const owner = board.boxes[(gr - 1) / 2][(gc - 1) / 2]}
-								<span class={`grid place-items-center ${owner === null ? "" : `animate-pop-in bg-(--tone)/20 ${toneOf(owner)}`}`}>
+								<span class={`relative z-30 grid place-items-center ${owner === null ? "" : `${solid ? "" : "animate-pop-in bg-(--tone)/20"} ${toneOf(owner)}`}`}>
 									{#if owner !== null}
-										<span class="arc-glow font-pixel text-[0.5rem] text-(--tone) sm:text-[0.625rem]">{tagOf(owner)}</span>
+										<span class={`arc-glow font-pixel text-[0.5rem] sm:text-[0.625rem] ${solid ? "text-phosphor" : "text-(--tone)"}`}>{tagOf(owner)}</span>
 									{:else if debug.on}
 										<span class="font-pixel text-[0.5rem] text-faint" data-sides>{sidesDrawn(board, (gr - 1) / 2, (gc - 1) / 2)}</span>
 									{/if}
@@ -322,7 +340,9 @@
 								>
 									<span
 										class={`pointer-events-none block ${line.kind === "h" ? "h-(--dot) w-full" : "h-full w-(--dot)"}
-											${owner !== null
+											${owner !== null && solid
+												? ""
+												: owner !== null
 												? `bg-(--tone) shadow-[0_0_8px_var(--tone)] ${lastKey === lineKey(line) ? "animate-flicker brightness-125" : ""}`
 												: locked
 													? (hint ? debugTint[hint.kind] : "bg-line/25")
@@ -333,6 +353,17 @@
 							{/if}
 						{/each}
 					{/each}
+					{#if gridEl}
+						<!-- Pegs, bars and rising boxes; reaches above and right of the board for their height. -->
+						<Scene3D
+							load={loadScene}
+							data={sceneData}
+							anchor={gridEl}
+							class="absolute z-[25]"
+							style="inset: -48px -24px 0 0;"
+							onReady={(ok) => (solid = ok)}
+						/>
+					{/if}
 				</div>
 
 				{#if over}
