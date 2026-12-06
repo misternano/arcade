@@ -1,11 +1,17 @@
 <script lang="ts">
 	import Square from "./Square.svelte"
+	import Scene3D from "#lib/three/Scene3D.svelte"
+	import type { SnakeData } from "../lib/scene3d"
 	interface Props {
 		score: number;
 		highestScore: number;
 		board: Array<Array<"S" | "A" | null>>;
 		headX: number;
 		headY: number;
+		/** The snake, head first, as [x, y] in the game's own coordinates. */
+		snake?: ReadonlyArray<readonly [number, number]>;
+		crashed?: boolean;
+		tickMs?: number;
 	}
 
 	let {
@@ -13,8 +19,30 @@
 		highestScore,
 		board,
 		headX,
-		headY
+		headY,
+		snake = [],
+		crashed = false,
+		tickMs = 150
 	}: Props = $props();
+
+	// The board draws column by column (board[y] is a column), so a cell [x, y] sits at column y, row x.
+	let well = $state<HTMLDivElement>()
+	let solid = $state(false)
+	const findApple = (): readonly [number, number] | null => {
+		for (let y = 0; y < board.length; y++) {
+			const x = board[y]!.indexOf("A")
+			if (x >= 0) return [y, x]
+		}
+		return null
+	}
+	const sceneData: SnakeData = $derived({
+		body: snake.map(([x, y]) => [y, x] as const),
+		apple: findApple(),
+		crashed,
+		size: board.length,
+		tickMs
+	})
+	const loadScene = () => import("../lib/scene3d").then((m) => m.createSnakeScene)
 
 	const pad = (n: number) => String(n).padStart(4, "0")
 </script>
@@ -29,13 +57,17 @@
 		</p>
 	</div>
 
-	<div class="arc-well flex w-full">
+	<div bind:this={well} class="arc-well relative flex w-full">
 		{#each board as row, y}
 			<div>
 				{#each row as square, x}
-					<Square object={square} isHead={square === "S" && x === headX && y === headY} />
+					<Square object={square} isHead={square === "S" && x === headX && y === headY} {solid} id={`${y}-${x}`} />
 				{/each}
 			</div>
 		{/each}
+		{#if well}
+			<!-- The snake and apple in 3D; reaches above the board for their height and flying wreckage. -->
+			<Scene3D load={loadScene} data={sceneData} anchor={well} class="absolute z-10" style="inset: -40px -20px 0 0;" onReady={(ok) => (solid = ok)} />
+		{/if}
 	</div>
 </div>

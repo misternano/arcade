@@ -128,10 +128,12 @@ export const createMinesScene: SceneFactory<MinesData> = (o) => {
 		const n = rows * cols
 		blocks = new T.InstancedMesh(blockGeometry, blockMaterial, n)
 		blocks.castShadow = true
+		blocks.frustumCulled = false
 		blocks.instanceMatrix.setUsage(T.DynamicDrawUsage)
 		// A lighter raised panel on each block's top reads as a bevel.
 		caps = new T.InstancedMesh(blockGeometry, blockMaterial, n)
 		caps.instanceMatrix.setUsage(T.DynamicDrawUsage)
+		caps.frustumCulled = false
 		for (let i = 0; i < n; i++) {
 			blocks.setColorAt(i, new T.Color(BLOCK))
 			caps.setColorAt(i, new T.Color(CAP))
@@ -149,6 +151,7 @@ export const createMinesScene: SceneFactory<MinesData> = (o) => {
 		const body = new T.InstancedMesh(mineGeometry, mineMaterial, cells.length)
 		const spikes = new T.InstancedMesh(spikeGeometry, spikeMaterial, cells.length * SPIKES)
 		body.castShadow = spikes.castShadow = true
+		body.frustumCulled = spikes.frustumCulled = false
 		const br = Math.floor(blast / cols)
 		const bc = blast % cols
 		cells.forEach((i, k) => body.setColorAt(k, new T.Color(i === blast ? 0xff4d5e : 0x3a3550)))

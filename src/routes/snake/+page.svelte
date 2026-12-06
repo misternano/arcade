@@ -198,6 +198,18 @@
 		if (e.code === "Space") togglePause();
 	};
 
+	/** The game-over card waits a moment so the crash can play out on the board. */
+	let endShown = $state(false)
+	$effect(() => {
+		if (gameState !== State.End) {
+			endShown = false
+			return
+		}
+		const quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+		const id = setTimeout(() => (endShown = true), quick ? 0 : 900)
+		return () => clearTimeout(id)
+	})
+
 	// Handling debug menu
 	let debug = $state(false)
 	let stopDebug: StopWatchingDebug | null = null
@@ -252,8 +264,8 @@
 	</header>
 
 	<div class="relative">
-		<Game highestScore={highestScore} score={score} board={board} headX={snake[0][0]} headY={snake[0][1]} />
-		{#if gameState === State.Paused || gameState === State.End}
+		<Game highestScore={highestScore} score={score} board={board} headX={snake[0][0]} headY={snake[0][1]} {snake} crashed={gameState === State.End} />
+		{#if gameState === State.Paused || (gameState === State.End && endShown)}
 			<div class="absolute inset-0 z-20 grid place-items-center p-4">
 				<div class="absolute inset-0 bg-ink/70"></div>
 				<div class={`arc-panel animate-pop-in relative w-full max-w-sm p-6 text-center ${gameState === State.Paused ? "tone-lime" : "tone-red"}`}>

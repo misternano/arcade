@@ -79,6 +79,7 @@ export const createDotsScene: SceneFactory<DotsData> = (o) => {
 		primed = false
 		pegs = new T.InstancedMesh(pegGeometry, pegMaterial, (n + 1) * (n + 1))
 		pegs.castShadow = true
+		pegs.frustumCulled = false
 		scene.add(pegs)
 		measure()
 	}
