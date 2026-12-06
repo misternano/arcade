@@ -74,8 +74,9 @@
 	{/each}
 
 	{#if ships}
-		<!-- Absolutely placed in the 10 × 10 cell area, above the water and below the hit and miss marks. -->
-		<div class="pointer-events-none absolute inset-0 z-10" style="grid-column: 2 / span 10; grid-row: 2 / span 10;">
+		<!-- Over the 10 × 10 cells, reaching half a cell past each edge for leaning masts;
+			above the water and below the hit and miss marks. -->
+		<div class="pointer-events-none absolute z-10" style="grid-column: 2 / span 10; grid-row: 2 / span 10; inset: calc(var(--c) * -0.5);">
 			<ShipLayer {ships} {ghost} onReady={(ok) => (models = ok)} />
 		</div>
 	{/if}

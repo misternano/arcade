@@ -1,140 +1,249 @@
 /**
- * The 3D layer over a Battleship board: an orthographic camera looking straight down at the 10 × 10
- * sea (x is the column, z the row, one unit per cell), with each ship swaying on its own slow swell.
+ * The 3D layer over a Battleship board, drawn top-down in an oblique projection: x is the column, z the
+ * row, one unit per cell. The waterline lines up exactly with the grid, and anything above it is drawn
+ * shifted up and to the right in proportion to its height, so every ship shows its sides from deck to
+ * waterline. Each ship rolls about its waterline on its own swell: the hull stays on its cells while the
+ * deck, bridge and masts swing over it.
  */
-import type * as THREE from "three"
-import { SIZE, shipById, type Placement } from "./game"
-import { buildShip, type ShipModel, type ShipStyle } from "./models"
+import type * as THREE from "three";
+import { SIZE, shipById, type Placement } from "./game";
+import { buildShip, type ShipModel, type ShipStyle } from "./models";
 
-export type ShipOnBoard = Readonly<{ p: Placement; sunk: boolean }>
-export type GhostShip = Readonly<{ p: Placement; ok: boolean }>
+/** How far, in cells, the canvas reaches past each edge of the board so leaning masts are not clipped. */
+export const SCENE_MARGIN = 0.5;
+/** Where something one unit above the water is drawn, relative to its footprint: cells right and up. */
+const LEAN_RIGHT = 0.32;
+const LEAN_UP = 0.72;
+const CAMERA_HEIGHT = 20;
 
-type Entry = { key: string; outer: THREE.Group; model: ShipModel; phase: number; style: ShipStyle }
+export type ShipOnBoard = Readonly<{ p: Placement; sunk: boolean }>;
+export type GhostShip = Readonly<{ p: Placement; ok: boolean }>;
+
+type Entry = {
+  key: string;
+  outer: THREE.Group;
+  model: ShipModel;
+  phase: number;
+  style: ShipStyle;
+};
 
 export function createShipScene(T: typeof THREE, el: HTMLElement) {
-	const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
-	renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-	renderer.setClearColor(0x000000, 0)
-	renderer.domElement.style.width = "100%"
-	renderer.domElement.style.height = "100%"
-	renderer.domElement.style.display = "block"
-	el.appendChild(renderer.domElement)
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x000000, 0);
+  renderer.domElement.style.width = "100%";
+  renderer.domElement.style.height = "100%";
+  renderer.domElement.style.display = "block";
+  el.appendChild(renderer.domElement);
 
-	const scene = new T.Scene()
-	scene.add(new T.HemisphereLight(0xc9d6ff, 0x1a1640, 2.2))
-	const sun = new T.DirectionalLight(0xffffff, 2.4)
-	sun.position.set(-4, 10, -3)
-	scene.add(sun)
+  const scene = new T.Scene();
+  const centre = SIZE / 2;
+  scene.add(new T.HemisphereLight(0xc9d6ff, 0x1a1640, 1.1));
+  // High sun from the top right: decks are lit, and the sides the projection shows (south and west) are
+  // in shade, which is what makes their height read. Shadows fall down-left.
+  const sun = new T.DirectionalLight(0xffffff, 3.6);
+  sun.position.set(centre + 4, 10, centre - 5);
+  sun.target.position.set(centre, 0, centre);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.002;
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 3;
+  Object.assign(sun.shadow.camera, {
+    left: -9,
+    right: 9,
+    top: 9,
+    bottom: -9,
+    near: 1,
+    far: 30,
+  });
+  scene.add(sun, sun.target);
 
-	// Straight down at the 10 × 10 board: x is the column, z the row, one unit per cell.
-	const camera = new T.OrthographicCamera(0, SIZE, 0, -SIZE, 0.1, 40)
-	camera.position.set(0, 20, 0)
-	camera.up.set(0, 0, -1)
-	camera.lookAt(0, 0, 0)
-	camera.left = 0
-	camera.right = SIZE
-	camera.top = 0
-	camera.bottom = -SIZE
-	camera.updateProjectionMatrix()
+  // Only the shadows show on this plane; the board's own cells stay visible through it.
+  const shadowPlane = new T.Mesh(
+    new T.PlaneGeometry(
+      SIZE + 2 * SCENE_MARGIN,
+      SIZE + 2 * SCENE_MARGIN,
+    ).rotateX(-Math.PI / 2),
+    new T.ShadowMaterial({ color: 0x000010, opacity: 0.55 }),
+  );
+  shadowPlane.position.set(centre, 0.004, centre);
+  shadowPlane.receiveShadow = true;
+  shadowPlane.renderOrder = 3;
+  scene.add(shadowPlane);
 
-	const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
-	const entries = new Map<string, Entry>()
-	let dirty = true
+  // Straight down over the middle; the view meets the water exactly at the canvas edges.
+  const span = SIZE / 2 + SCENE_MARGIN;
+  const camera = new T.OrthographicCamera(
+    -span,
+    span,
+    span,
+    -span,
+    1,
+    CAMERA_HEIGHT * 2,
+  );
+  camera.position.set(centre, CAMERA_HEIGHT, centre);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(centre, 0, centre);
+  // Oblique projection: shear view space by height above the water (view z + CAMERA_HEIGHT), so the
+  // waterline stays put and everything above it is drawn up and to the right. Lighting and shadows are
+  // still worked out in true 3D.
+  const shear = new T.Matrix4().set(
+    1,
+    0,
+    LEAN_RIGHT,
+    LEAN_RIGHT * CAMERA_HEIGHT,
+    0,
+    1,
+    LEAN_UP,
+    LEAN_UP * CAMERA_HEIGHT,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+  );
 
-	const keyOf = (p: Placement, style: ShipStyle) => `${p.id}:${p.r}:${p.c}:${p.o}:${style}`
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const entries = new Map<string, Entry>();
+  let dirty = true;
 
-	const add = (p: Placement, style: ShipStyle): Entry => {
-		const length = shipById(p.id).length
-		const model = buildShip(T, p.id, length, style)
-		const outer = new T.Group()
-		// Bow on the placement's first cell: toward the left when horizontal, the top when vertical.
-		if (p.o === "h") {
-			outer.position.set(p.c + length / 2, 0, p.r + 0.5)
-			outer.rotation.y = Math.PI
-		} else {
-			outer.position.set(p.c + 0.5, 0, p.r + length / 2)
-			outer.rotation.y = Math.PI / 2
-		}
-		outer.add(model.wake, model.body)
-		scene.add(outer)
-		return { key: keyOf(p, style), outer, model, phase: Math.random() * Math.PI * 2, style }
-	}
+  const keyOf = (p: Placement, style: ShipStyle) =>
+    `${p.id}:${p.r}:${p.c}:${p.o}:${style}`;
 
-	const remove = (entry: Entry) => {
-		scene.remove(entry.outer)
-		entry.model.dispose()
-	}
+  const add = (p: Placement, style: ShipStyle): Entry => {
+    const length = shipById(p.id).length;
+    const model = buildShip(T, p.id, length, style);
+    const outer = new T.Group();
+    // Bow on the placement's first cell: toward the left when horizontal, the top when vertical.
+    if (p.o === "h") {
+      outer.position.set(p.c + length / 2, 0, p.r + 0.5);
+      outer.rotation.y = Math.PI;
+    } else {
+      outer.position.set(p.c + 0.5, 0, p.r + length / 2);
+      outer.rotation.y = Math.PI / 2;
+    }
+    outer.add(model.water, model.body);
+    scene.add(outer);
+    return {
+      key: keyOf(p, style),
+      outer,
+      model,
+      phase: Math.random() * Math.PI * 2,
+      style,
+    };
+  };
 
-	const apply = (list: ReadonlyArray<ShipOnBoard>, g: GhostShip | null) => {
-		const wanted = new Map<string, [Placement, ShipStyle]>()
-		for (const s of list) {
-			const style: ShipStyle = s.sunk ? "sunk" : "afloat"
-			wanted.set(keyOf(s.p, style), [s.p, style])
-		}
-		if (g) {
-			const style: ShipStyle = g.ok ? "ghost-ok" : "ghost-bad"
-			wanted.set(keyOf(g.p, style), [g.p, style])
-		}
-		for (const [key, entry] of entries) {
-			if (!wanted.has(key)) {
-				remove(entry)
-				entries.delete(key)
-			}
-		}
-		for (const [key, [p, style]] of wanted) if (!entries.has(key)) entries.set(key, add(p, style))
-		dirty = true
-	}
+  const remove = (entry: Entry) => {
+    scene.remove(entry.outer);
+    entry.model.dispose();
+  };
 
-	/** Rolls, pitches and bobs each ship on its own slow swell; wrecks list hard and barely move. */
-	const sway = (time: number) => {
-		const still = reduceMotion.matches
-		for (const { model, phase, style } of entries.values()) {
-			const t = still ? 0 : time + phase
-			const body = model.body
-			if (style === "sunk") {
-				body.rotation.set(0.32 + Math.sin(t * 0.6) * 0.015, Math.sin(t * 0.3) * 0.01, -0.05)
-				body.position.set(0, -0.07, 0.03)
-			} else {
-				body.rotation.x = Math.sin(t * 1.3) * 0.11 + Math.sin(t * 0.7) * 0.04
-				body.rotation.z = Math.sin(t * 0.9 + 1) * 0.035
-				body.rotation.y = Math.sin(t * 0.45) * 0.03
-				body.position.y = Math.sin(t * 1.6) * 0.02
-				body.position.z = Math.sin(t * 0.5) * 0.04
-				body.position.x = Math.sin(t * 0.35) * 0.03
-			}
-			for (const beacon of model.beacons) beacon.visible = still || style !== "afloat" || Math.sin(t * 3) > -0.2
-		}
-	}
+  const apply = (list: ReadonlyArray<ShipOnBoard>, g: GhostShip | null) => {
+    const wanted = new Map<string, [Placement, ShipStyle]>();
+    for (const s of list) {
+      const style: ShipStyle = s.sunk ? "sunk" : "afloat";
+      wanted.set(keyOf(s.p, style), [s.p, style]);
+    }
+    if (g) {
+      const style: ShipStyle = g.ok ? "ghost-ok" : "ghost-bad";
+      wanted.set(keyOf(g.p, style), [g.p, style]);
+    }
+    for (const [key, entry] of entries) {
+      if (!wanted.has(key)) {
+        remove(entry);
+        entries.delete(key);
+      }
+    }
+    for (const [key, [p, style]] of wanted)
+      if (!entries.has(key)) entries.set(key, add(p, style));
+    dirty = true;
+  };
 
-	const resize = () => {
-		const { width, height } = el.getBoundingClientRect()
-		if (width > 0 && height > 0) renderer.setSize(width, height, false)
-		dirty = true
-	}
-	const observer = new ResizeObserver(resize)
-	observer.observe(el)
-	resize()
+  const roll = (t: number) =>
+    Math.sin(t * 1.1) * 0.17 + Math.sin(t * 0.63 + 0.4) * 0.06;
 
-	let raf = 0
-	const frame = (now: number) => {
-		raf = requestAnimationFrame(frame)
-		if (reduceMotion.matches && !dirty) return
-		sway(now / 1000)
-		renderer.render(scene, camera)
-		dirty = false
-	}
-	raf = requestAnimationFrame(frame)
+  /**
+   * Rolls and pitches each ship about its waterline on its own swell, so the deck and masts swing much
+   * further than the hull. Masts whip a beat behind the roll. Wrecks list hard, settle low and barely move.
+   */
+  const sway = (time: number) => {
+    const still = reduceMotion.matches;
+    for (const { model, phase, style } of entries.values()) {
+      const t = still ? 0 : time + phase;
+      const body = model.body;
+      if (style === "sunk") {
+        body.rotation.set(
+          0.55 + Math.sin(t * 0.5) * 0.03,
+          Math.sin(t * 0.3) * 0.02,
+          -0.12 + Math.sin(t * 0.4) * 0.015,
+        );
+        body.position.set(0, -0.1 + Math.sin(t * 0.7) * 0.008, 0);
+        for (const m of model.masts) m.rotation.set(0.25, 0, 0);
+      } else {
+        body.rotation.x = roll(t);
+        body.rotation.z = Math.sin(t * 0.8 + 1) * 0.05;
+        body.rotation.y = Math.sin(t * 0.4) * 0.03;
+        body.position.y = Math.sin(t * 1.5) * 0.025;
+        body.position.z = Math.sin(t * 0.5) * 0.03;
+        for (const m of model.masts)
+          m.rotation.set(
+            (roll(t - 0.35) - roll(t)) * 1.2,
+            0,
+            Math.sin(t * 0.8 + 0.6) * 0.04,
+          );
+      }
+      for (const beacon of model.beacons)
+        beacon.visible = still || style !== "afloat" || Math.sin(t * 3) > -0.2;
+    }
+  };
 
-	const dispose = () => {
-		cancelAnimationFrame(raf)
-		observer.disconnect()
-		for (const entry of entries.values()) remove(entry)
-		entries.clear()
-		renderer.dispose()
-		// Release the WebGL context now; pass-and-play remounts the boards on every handoff.
-		renderer.forceContextLoss()
-		renderer.domElement.remove()
-	}
+  const resize = () => {
+    const { width, height } = el.getBoundingClientRect();
+    if (width > 0 && height > 0) {
+      renderer.setSize(width, height, false);
+      const aspect = width / height;
+      camera.left = -span * Math.max(aspect, 1);
+      camera.right = span * Math.max(aspect, 1);
+      camera.top = span / Math.min(aspect, 1);
+      camera.bottom = -span / Math.min(aspect, 1);
+      camera.updateProjectionMatrix();
+      camera.projectionMatrix.multiply(shear);
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    }
+    dirty = true;
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(el);
+  resize();
 
-	return { apply, dispose }
+  let raf = 0;
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    if (reduceMotion.matches && !dirty) return;
+    sway(now / 1000);
+    renderer.render(scene, camera);
+    dirty = false;
+  };
+  raf = requestAnimationFrame(frame);
+
+  const dispose = () => {
+    cancelAnimationFrame(raf);
+    observer.disconnect();
+    for (const entry of entries.values()) remove(entry);
+    entries.clear();
+    shadowPlane.geometry.dispose();
+    shadowPlane.material.dispose();
+    renderer.dispose();
+    // Release the WebGL context now; pass-and-play remounts the boards on every handoff.
+    renderer.forceContextLoss();
+    renderer.domElement.remove();
+  };
+
+  return { apply, dispose };
 }
