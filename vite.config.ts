@@ -12,6 +12,7 @@ export default defineConfig({
 		tailwindcss(),
 		sveltekit({
 			// adapter-auto no longer detects Cloudflare Pages, so the Cloudflare adapter is set explicitly.
+			// Pinned to 8.x: 9.x dropped Pages support (Workers only).
 			adapter: adapter(),
 			preprocess: vitePreprocess()
 		})
