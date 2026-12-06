@@ -1,5 +1,17 @@
 <script lang="ts">
 	import { Move, State, evaluateBoard, opponentOf } from "./lib/util"
+	import {
+		MAX_PLAYERS,
+		ROOM_CODE_LENGTH,
+		emptyBoard,
+		normalizeRoomCode,
+		parseServerMessage,
+		roomUrl,
+		type CursorEvent,
+		type Mark,
+		type Player,
+		type ServerEvent
+	} from "./lib/protocol"
 	import { Icon } from "./components"
 	import { onDestroy, onMount, tick } from "svelte"
 	import { ArrowBigRight, ChevronDown, LoaderCircle } from "lucide-svelte"
@@ -25,12 +37,6 @@
 		else statusEl?.focus?.()
 	}
 
-	const getEmptyBoard = () => [
-		[Move.Empty, Move.Empty, Move.Empty] as Move[],
-		[Move.Empty, Move.Empty, Move.Empty] as Move[],
-		[Move.Empty, Move.Empty, Move.Empty] as Move[]
-	]
-
 	const isEmptyBoard = (b: Move[][]) => b.every((row) => row.every((cell) => cell === Move.Empty))
 
 	const safeEvaluate = (b: Move[][]) => {
@@ -39,19 +45,19 @@
 		} catch {
 			return {
 				state: State.Playing,
-				winner: null as Move.X | Move.O | null,
+				winner: null as Mark | null,
 				winningCells: [] as [number, number][]
 			}
 		}
 	}
 
-	let board: Move[][] = getEmptyBoard()
-	let turn: Move = Move.O
+	let board: Move[][] = emptyBoard()
+	// The arcade worker always opens a fresh round with X.
+	let turn: Move = Move.X
 	let state: State = State.Playing
 	let pendingFocus = false
 
 	let awaitingStateAfterReset = false
-	let roundStarter: Move.X | Move.O = Move.O
 	let opponentThreatSeen = false
 	let cornerOpeningThisRound = false
 	let finishedBoardKey = ""
@@ -59,19 +65,32 @@
 	$: evaluation = safeEvaluate(board)
 	$: winner = evaluation.winner ?? undefined
 	$: state = evaluation.state
-	$: if (state === State.Won) {
-		unlockAchievement("win-tictactoe")
-		if (opponentThreatSeen) unlockAchievement("tictactoe-comeback-line")
-		if (cornerOpeningThisRound) unlockAchievement("tictactoe-corner-pocket")
+
+	const resetRoundTracking = () => {
+		opponentThreatSeen = false
+		cornerOpeningThisRound = false
+		finishedBoardKey = ""
 	}
-	$: if (state === State.Draw) {
-		unlockAchievement("draw-tictactoe")
-		const key = board.flat().join("")
-		if (key && key !== finishedBoardKey) {
-			finishedBoardKey = key
+
+	// Runs once per finished board. Win achievements only go to the player who actually won.
+	const recordRoundResult = (s: State, w: Mark | null, b: Move[][], me: "X" | "O" | undefined) => {
+		if (s === State.Playing) return
+		const key = b.flat().map((cell) => cell || "-").join("")
+		if (key === finishedBoardKey) return
+		finishedBoardKey = key
+
+		if (s === State.Won && me && w === me) {
+			unlockAchievement("win-tictactoe")
+			if (opponentThreatSeen) unlockAchievement("tictactoe-comeback-line")
+			if (cornerOpeningThisRound) unlockAchievement("tictactoe-corner-pocket")
+		}
+		if (s === State.Draw) {
+			unlockAchievement("draw-tictactoe")
 			incrementAchievementProgress("tictactoe-draws", 3, "tictactoe-cats-game-3")
 		}
 	}
+
+	$: recordRoundResult(state, evaluation.winner, board, youAre)
 
 	let winningKeySet = new Set<string>()
 	let winIndexByKey = new Map<string, number>()
@@ -99,35 +118,41 @@
 	const boardMoveCount = (b: Move[][]) => b.flat().filter((cell) => cell !== Move.Empty).length
 	const isCorner = (r: number, c: number) => (r === 0 || r === 2) && (c === 0 || c === 2)
 
-	const lineThreats = (b: Move[][], mark: Move.X | Move.O) => {
+	const lineThreats = (b: Move[][], mark: Mark) => {
 		return winLines.filter((line) => {
 			const cells = line.map(([r, c]) => b[r][c])
 			return cells.filter((cell) => cell === mark).length === 2 && cells.includes(Move.Empty)
 		})
 	}
 
-	const blocksImmediateWin = (b: Move[][], r: number, c: number, mark: Move.X | Move.O) => {
+	const blocksImmediateWin = (b: Move[][], r: number, c: number, mark: Mark) => {
 		const opponent = opponentOf(mark)
 		return lineThreats(b, opponent).some((line) =>
 			line.some(([lr, lc]) => lr === r && lc === c)
 		)
 	}
 
-	const boardWithMove = (b: Move[][], r: number, c: number, mark: Move.X | Move.O) => {
-		return b.map((row, ri) => row.map((cell, ci) => (ri === r && ci === c ? mark : cell)))
-	}
+	/**
+	 * Move achievements are scored when the server confirms the move (it shows up in a `state`),
+	 * so a rejected move ("not your turn", "occupied", ...) can never unlock anything.
+	 */
+	const noteConfirmedMove = (before: Move[][], after: Move[][], mark: Mark) => {
+		const placed: [number, number][] = []
+		for (let r = 0; r < after.length; r++) {
+			for (let c = 0; c < after[r].length; c++) {
+				if (before[r]?.[c] === Move.Empty && after[r][c] !== Move.Empty) placed.push([r, c])
+			}
+		}
+		if (placed.length !== 1) return
+		const [r, c] = placed[0]
+		if (after[r][c] !== mark) return
 
-	const noteTicTacToeMoveAchievements = (r: number, c: number) => {
-		if (board[r][c] !== Move.Empty) return
-		const mark = turn as Move.X | Move.O
-		const count = boardMoveCount(board)
+		const count = boardMoveCount(before)
 		if (count === 0 && r === 1 && c === 1) unlockAchievement("tictactoe-center-stage")
-		const openedFromCorner = count === 0 && isCorner(r, c)
-		if (blocksImmediateWin(board, r, c, mark)) unlockAchievement("tictactoe-block-party")
-		if (lineThreats(board, opponentOf(mark)).length > 0) opponentThreatSeen = true
-		const nextBoard = boardWithMove(board, r, c, mark)
-		if (lineThreats(nextBoard, mark).length >= 2) unlockAchievement("tictactoe-forklift")
-		if (openedFromCorner) cornerOpeningThisRound = true
+		if (count === 0 && isCorner(r, c)) cornerOpeningThisRound = true
+		if (blocksImmediateWin(before, r, c, mark)) unlockAchievement("tictactoe-block-party")
+		if (lineThreats(before, opponentOf(mark)).length > 0) opponentThreatSeen = true
+		if (lineThreats(after, mark).length >= 2) unlockAchievement("tictactoe-forklift")
 	}
 
 	type Point = { x: number; y: number }
@@ -169,10 +194,7 @@
 		void computeWinLine()
 	}
 
-	type Player = { mark: "X" | "O"; name: string }
 	let players: Player[] = []
-
-	const wsBase = "wss://api.ncc.dev/arcade/tictactoe/ws"
 	let ws: WebSocket | null = null
 
 	let userName = ""
@@ -186,9 +208,7 @@
 	let error = ""
 	let connected = false
 
-	const normalize = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6)
-
-	const generateRoomCode = (len = 6) => {
+	const generateRoomCode = (len = ROOM_CODE_LENGTH) => {
 		const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ123456789"
 		const bytes = new Uint8Array(len)
 		crypto.getRandomValues(bytes)
@@ -197,39 +217,32 @@
 		return out
 	}
 
+	$: opponentPresent = players.length >= MAX_PLAYERS
+
 	// ----------------------------
 	// Cursor tracking (opponent)
 	// ----------------------------
-	type CursorMsg = {
-		type: "cursor"
-		id: string
-		name: string
-		mark: "X" | "O"
-		x: number
-		y: number
-		ts: number
-	}
+	const CURSOR_STALE_MS = 1500
 
-	type CursorLeaveMsg = {
-		type: "cursor_leave"
-		id: string
-		ts: number
-	}
-
-	let opponentCursor: CursorMsg | null = null
+	let opponentCursor: CursorEvent | null = null
 	let staleTimer: ReturnType<typeof setTimeout> | null = null
 
-	const setOpponentCursor = (m: CursorMsg) => {
+	const setOpponentCursor = (m: CursorEvent) => {
 		opponentCursor = m
 		if (staleTimer) clearTimeout(staleTimer)
 		staleTimer = setTimeout(() => {
-			if (opponentCursor && Date.now() - opponentCursor.ts > 1500) opponentCursor = null
-		}, 1600)
+			if (opponentCursor && Date.now() - opponentCursor.ts > CURSOR_STALE_MS) opponentCursor = null
+		}, CURSOR_STALE_MS + 100)
 	}
 
 	const clearOpponentCursor = (id?: string) => {
 		if (!opponentCursor) return
 		if (!id || opponentCursor.id === id) opponentCursor = null
+	}
+
+	// Drop the ghost cursor as soon as its owner is no longer in the room.
+	$: if (opponentCursor && players.length && !players.some((p) => !p.id || p.id === opponentCursor?.id)) {
+		opponentCursor = null
 	}
 
 	const canSendCursor = () =>
@@ -238,6 +251,7 @@
 			ws.readyState === WS_OPEN &&
 			roomCode &&
 			youAre &&
+			opponentPresent &&
 			state === State.Playing &&
 			!awaitingStateAfterReset
 		)
@@ -250,6 +264,7 @@
 		if (raf) return
 		raf = requestAnimationFrame(() => {
 			raf = 0
+			if (!canSendCursor()) return
 			try {
 				ws?.send(JSON.stringify({ type: "cursor", x: lastCursor.x, y: lastCursor.y }))
 			} catch {}
@@ -289,55 +304,47 @@
 	// ----------------------------
 	// WebSocket
 	// ----------------------------
-	const attachHandlers = (socket: WebSocket) => {
-		socket.addEventListener("open", () => {
-			connected = true
-			error = ""
-		})
+	const RECONNECT_DELAYS_MS = [500, 1500, 3000]
+	let reconnectAttempt = 0
+	let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
-		socket.addEventListener("close", () => {
-			connected = false
-			youAre = undefined
-			youId = undefined
-			players = []
-			opponentCursor = null
-			awaitingStateAfterReset = false
-		})
+	const clearReconnect = () => {
+		if (reconnectTimer) clearTimeout(reconnectTimer)
+		reconnectTimer = null
+	}
 
-		socket.addEventListener("error", () => {
-			connected = false
-			error = "Could not connect to server"
-		})
+	const resetSessionState = () => {
+		connected = false
+		youAre = undefined
+		youId = undefined
+		players = []
+		opponentCursor = null
+		awaitingStateAfterReset = false
+		pendingFocus = false
+	}
 
-		socket.addEventListener("message", async (ev) => {
-			let msg: any
-			try {
-				msg = JSON.parse(String((ev as MessageEvent).data))
-			} catch {
+	const handleServerEvent = async (ev: ServerEvent) => {
+		switch (ev.type) {
+			case "joined":
+				roomCode = ev.room
+				youAre = ev.mark
+				youId = ev.id
+				if (ev.name) userName = ev.name
+				reconnectAttempt = 0
+				error = ""
 				return
-			}
 
-			if (msg.type === "joined") {
-				roomCode = msg.code
-				youAre = msg.youAre
-				youId = msg.youId
-				if (msg.youName) userName = msg.youName
-				return
-			}
+			case "state": {
+				const previous = board
+				if (youAre) noteConfirmedMove(previous, ev.board, youAre === "X" ? Move.X : Move.O)
 
-			if (msg.type === "state") {
-				board = msg.board
-				turn = msg.turn
-				players = msg.players ?? []
+				if (isEmptyBoard(ev.board)) resetRoundTracking()
 
-				if (isEmptyBoard(board) && (turn === Move.X || turn === Move.O)) {
-					roundStarter = turn
-					opponentThreatSeen = false
-					cornerOpeningThisRound = false
-					finishedBoardKey = ""
-				}
-
+				board = ev.board
+				turn = ev.turn
+				players = ev.players
 				awaitingStateAfterReset = false
+				error = ""
 
 				if (pendingFocus) {
 					await tick()
@@ -347,75 +354,105 @@
 				return
 			}
 
-			if (msg.type === "cursor") {
-				const m = msg as CursorMsg
-				if (youId && m.id === youId) return
-				if (m.x < 0 || m.x > 1 || m.y < 0 || m.y > 1) return
-				setOpponentCursor(m)
+			case "cursor":
+				if (youId && ev.id === youId) return
+				setOpponentCursor(ev)
 				return
-			}
 
-			if (msg.type === "cursor_leave") {
-				const m = msg as CursorLeaveMsg
-				if (youId && m.id === youId) return
-				clearOpponentCursor(m.id)
+			case "cursor_leave":
+				if (youId && ev.id === youId) return
+				clearOpponentCursor(ev.id)
 				return
-			}
 
-			if (msg.type === "error") {
-				error = msg.message || "Error"
+			case "error":
+				error = ev.message
 				pendingFocus = false
 				awaitingStateAfterReset = false
 				return
-			}
+		}
+	}
+
+	/** Closes the current socket without triggering the reconnect path. */
+	const closeSocket = () => {
+		const socket = ws
+		ws = null
+		if (socket) {
+			try {
+				socket.close()
+			} catch {}
+		}
+		resetSessionState()
+	}
+
+	/**
+	 * Opens a socket for `code` and resolves once it is open. Every handler is bound to its own socket,
+	 * so a late `close` from a previous room can never wipe the state of the current one.
+	 */
+	const openSocket = (code: string) =>
+		new Promise<void>((resolve, reject) => {
+			clearReconnect()
+			closeSocket()
+
+			const socket = new WebSocket(roomUrl(code))
+			ws = socket
+			let opened = false
+
+			socket.addEventListener("open", () => {
+				if (ws !== socket) return
+				opened = true
+				connected = true
+				resolve()
+			})
+
+			socket.addEventListener("message", (ev) => {
+				if (ws !== socket) return
+				const parsed = parseServerMessage((ev as MessageEvent).data)
+				if (parsed) void handleServerEvent(parsed)
+			})
+
+			// `error` is always followed by `close`; all teardown happens there.
+			socket.addEventListener("close", () => {
+				if (!opened) reject(new Error("socket closed before open"))
+				if (ws !== socket) return
+				ws = null
+				resetSessionState()
+				if (opened) scheduleReconnect(code)
+			})
 		})
+
+	const scheduleReconnect = (code: string) => {
+		if (!browser) return
+		const delay = RECONNECT_DELAYS_MS[reconnectAttempt]
+		if (delay === undefined) {
+			reconnectAttempt = 0
+			roomCode = ""
+			board = emptyBoard()
+			turn = Move.X
+			error = "Lost connection to the room"
+			return
+		}
+		reconnectAttempt++
+		error = "Connection lost, reconnecting…"
+		clearReconnect()
+		reconnectTimer = setTimeout(() => {
+			reconnectTimer = null
+			openSocket(code).catch(() => scheduleReconnect(code))
+		}, delay)
 	}
 
 	const ensureUser = () => {
 		if (!userName) userName = newUserName()
 	}
 
-	const connectToRoom = (code: string) =>
-		new Promise<void>((resolve, reject) => {
-			const c = normalize(code)
-			if (c.length !== 6) return reject(new Error("bad code"))
+	const connectToRoom = async (code: string) => {
+		const c = normalizeRoomCode(code)
+		if (c.length !== ROOM_CODE_LENGTH) throw new Error("bad code")
+		if (ws?.readyState === WS_OPEN && roomCode === c) return
+		reconnectAttempt = 0
+		await openSocket(c)
+	}
 
-			if (ws?.readyState === WS_OPEN && roomCode === c) return resolve()
-			if (ws) {
-				try {
-					ws.close()
-				} catch {}
-				ws = null
-				connected = false
-			}
-
-			ws = new WebSocket(`${wsBase}?room=${c}`)
-			attachHandlers(ws)
-
-			const onOpen = () => {
-				cleanup()
-				resolve()
-			}
-			const onError = () => {
-				cleanup()
-				reject(new Error("ws error"))
-			}
-			const onClose = () => {
-				cleanup()
-				reject(new Error("ws closed"))
-			}
-			const cleanup = () => {
-				ws?.removeEventListener("open", onOpen)
-				ws?.removeEventListener("error", onError)
-				ws?.removeEventListener("close", onClose)
-			}
-
-			ws.addEventListener("open", onOpen)
-			ws.addEventListener("error", onError)
-			ws.addEventListener("close", onClose)
-		})
-
-	const sendJson = async (payload: unknown) => {
+	const sendJson = (payload: unknown) => {
 		if (!ws || ws.readyState !== WS_OPEN) throw new Error("not open")
 		ws.send(JSON.stringify(payload))
 	}
@@ -424,62 +461,64 @@
 		try {
 			ensureUser()
 			error = ""
-			const code = generateRoomCode()
-			await connectToRoom(code)
+			await connectToRoom(generateRoomCode())
 		} catch {
 			error = "Could not connect to server"
 		}
 	}
 
 	const joinRoom = async () => {
+		error = ""
+		ensureUser()
+		const code = normalizeRoomCode(joinCode)
+		joinCode = code
+		if (code.length !== ROOM_CODE_LENGTH) {
+			error = `Enter a ${ROOM_CODE_LENGTH}-character code`
+			return
+		}
 		try {
-			error = ""
-			ensureUser()
-			const code = normalize(joinCode)
-			joinCode = code
-			if (code.length !== 6) {
-				error = "Enter a 6-character code"
-				return
-			}
 			await connectToRoom(code)
 		} catch {
-			error = "Could not connect to server"
+			// The worker answers a full room with HTTP 409, which the browser only reports as a failed socket.
+			error = "Could not join — the room may be full or the server unreachable"
 		}
+	}
+
+	const copyRoomCode = async () => {
+		try {
+			await navigator.clipboard.writeText(roomCode)
+		} catch {}
 	}
 
 	$: yourTurn = Boolean(
 		roomCode &&
 		youAre &&
+		opponentPresent &&
 		!awaitingStateAfterReset &&
 		state === State.Playing &&
 		((turn === Move.X && youAre === "X") || (turn === Move.O && youAre === "O"))
 	)
 
-	const sendMove = async (r: number, c: number) => {
+	const sendMove = (r: number, c: number) => {
 		if (!roomCode) return
 		if (!yourTurn) return
+		if (board[r]?.[c] !== Move.Empty) return
 		try {
-			noteTicTacToeMoveAchievements(r, c)
 			pendingFocus = true
-			await sendJson({ type: "move", r, c })
+			sendJson({ type: "move", r, c })
 		} catch {
 			pendingFocus = false
 			error = "Could not send move"
 		}
 	}
 
-	const sendReset = async () => {
-		if (!roomCode) return
+	const sendReset = () => {
+		if (!roomCode || awaitingStateAfterReset) return
 		try {
 			awaitingStateAfterReset = true
 			pendingFocus = true
-
-			roundStarter = opponentOf(roundStarter)
-			board = getEmptyBoard()
-			turn = roundStarter
 			opponentCursor = null
-
-			await sendJson({ type: "reset" })
+			sendJson({ type: "reset" })
 		} catch {
 			pendingFocus = false
 			awaitingStateAfterReset = false
@@ -488,7 +527,7 @@
 	}
 
 	const onJoinInput = (e: Event) => {
-		joinCode = normalize((e.currentTarget as HTMLInputElement).value)
+		joinCode = normalizeRoomCode((e.currentTarget as HTMLInputElement).value)
 	}
 
 	$: me = youAre ? players.find((p) => p.mark === youAre)?.name ?? userName : userName
@@ -499,19 +538,16 @@
 
 		window.removeEventListener("resize", onResize)
 
+		clearReconnect()
 		if (staleTimer) clearTimeout(staleTimer)
 		staleTimer = null
 		if (raf) cancelAnimationFrame(raf)
 		raf = 0
 
-		if (ws) {
-			try {
-				ws.close()
-			} catch {}
-			ws = null
-		}
+		closeSocket()
 	})
 </script>
+
 
 <header class="relative mt-32 md:mt-0">
 	<h1 class="flex flex-row gap-1 w-fit mx-auto font-impact font-medium text-4xl text-center my-16">
@@ -640,6 +676,7 @@
 						<button
 							type="button"
 							on:click={sendReset}
+							disabled={awaitingStateAfterReset}
 							class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
 						>
 							Play Again
@@ -698,7 +735,7 @@
 				class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
 				on:click|preventDefault={async () => {
 					if (!roomCode) await createRoom()
-					else await navigator.clipboard.writeText(roomCode)
+					else await copyRoomCode()
 				}}
 				disabled={!connected && ws?.readyState === WS_CONNECTING}
 			>
