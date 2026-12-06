@@ -1,12 +1,13 @@
 import { setLastGame } from "./lastGame"
 
-export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship"
+export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship" | "horseracing"
 
-export type GameGroup = "solo" | "multiplayer"
+export type GameGroup = "solo" | "casino" | "multiplayer"
 
 /** Sidebar sections, in display order. */
 export const GAME_GROUPS: ReadonlyArray<{ id: GameGroup; label: string }> = [
 	{ id: "solo", label: "Solo" },
+	{ id: "casino", label: "Casino" },
 	{ id: "multiplayer", label: "Multiplayer" }
 ]
 
@@ -51,7 +52,15 @@ export const GAMES: GameMeta[] = [
 		path: "/blackjack",
 		tagline: "Hit, stand, double — chase 21 without busting.",
 		tone: "tone-orange",
-		group: "solo"
+		group: "casino"
+	},
+	{
+		slug: "horseracing",
+		name: "Horse Racing",
+		path: "/horseracing",
+		tagline: "Read the form, back a horse, watch it run under the lights.",
+		tone: "tone-yellow",
+		group: "casino"
 	},
 	{
 		slug: "minesweeper",

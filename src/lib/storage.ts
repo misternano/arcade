@@ -35,6 +35,9 @@ export const STORAGE_KEYS = {
 		battleship: {
 			debug: "battleship:debug",
 			settings: "battleship:settings"
+		},
+		horseracing: {
+			debug: "horseracing:debug"
 		}
 	}
 } as const;

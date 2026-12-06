@@ -54,7 +54,8 @@
 		blackjack: "tone-orange",
 		minesweeper: "tone-cyan",
 		dotsboxes: "tone-red",
-		battleship: "tone-blue"
+		battleship: "tone-blue",
+		horseracing: "tone-yellow"
 	};
 
 	const currentPath = $derived(normalizePathname(page.url.pathname));
