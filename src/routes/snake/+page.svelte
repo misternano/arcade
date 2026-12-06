@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { Game } from "./components";
-	import { useSwipe, type SwipeCustomEvent } from "svelte-gestures";
 	import { onDestroy, onMount } from "svelte";
 	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "#lib/storage.ts";
 	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
@@ -220,23 +219,30 @@
 		stopDebug?.();
 	});
 
-	const onSwipe = (e: SwipeCustomEvent) => {
-		if (gameState !== State.Playing) return;
+	// Swipes steer by the board as it looks on screen. The board is stored sideways (a row of `board` is a
+	// screen column), the same as the arrow keys above: left/right move along Y, up/down along X. A turn
+	// fires as soon as the finger has moved far enough, and the next turn measures from there, so one
+	// continuous stroke can steer round a corner without lifting.
+	const SWIPE_STEP = 24;
+	let swipeFrom: { id: number; x: number; y: number } | null = null;
 
-		switch (e.detail.direction) {
-			case "left":
-				requestDir("XL");
-				break;
-			case "right":
-				requestDir("XR");
-				break;
-			case "top":
-				requestDir("YU");
-				break;
-			case "bottom":
-				requestDir("YD");
-				break;
-		}
+	const onPointerDown = (e: PointerEvent) => {
+		if (e.pointerType === "mouse") return;
+		swipeFrom = { id: e.pointerId, x: e.clientX, y: e.clientY };
+	};
+
+	const onPointerMove = (e: PointerEvent) => {
+		if (!swipeFrom || e.pointerId !== swipeFrom.id) return;
+		const dx = e.clientX - swipeFrom.x;
+		const dy = e.clientY - swipeFrom.y;
+		if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_STEP) return;
+		if (Math.abs(dx) > Math.abs(dy)) requestDir(dx > 0 ? "YD" : "YU");
+		else requestDir(dy > 0 ? "XR" : "XL");
+		swipeFrom = { id: e.pointerId, x: e.clientX, y: e.clientY };
+	};
+
+	const onPointerEnd = (e: PointerEvent) => {
+		if (swipeFrom?.id === e.pointerId) swipeFrom = null;
 	};
 </script>
 
@@ -255,8 +261,11 @@
 {/if}
 
 <main
-	{...useSwipe(onSwipe, () => ({ timeframe: 300, minSwipeDistance: 60 }))}
-	class="flex min-h-screen flex-col items-center px-2 pt-28 pb-16 sm:px-5 md:pt-14"
+	onpointerdown={onPointerDown}
+	onpointermove={onPointerMove}
+	onpointerup={onPointerEnd}
+	onpointercancel={onPointerEnd}
+	class="flex min-h-screen touch-none flex-col items-center px-2 pt-28 pb-16 sm:px-5 md:pt-14"
 >
 	<header class="mb-8 text-center">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Score chase</p>
