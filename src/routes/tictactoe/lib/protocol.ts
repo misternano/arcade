@@ -1,12 +1,12 @@
+import { gameSocketUrl } from "#lib/arcadeSocket.ts";
 import { Move } from "./util";
 
 /**
- * Wire protocol for the ncc-api arcade worker (`workers/arcade` → `wss://api.ncc.dev/arcade/tictactoe/ws?room=CODE`).
+ * Wire protocol for the ncc-api arcade worker's `tictactoe` rooms (URL built by `gameSocketUrl`).
  *
  * Empty cells arrive as `null`; they are mapped to `Move.Empty` so the shared board logic can use them.
  */
 
-export const WS_BASE = "wss://api.ncc.dev/arcade/tictactoe/ws";
 export const ROOM_CODE_LENGTH = 6;
 export const MAX_PLAYERS = 2;
 
@@ -37,7 +37,7 @@ const asString = (v: unknown): string | undefined => (typeof v === "string" && v
 
 export const normalizeRoomCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, ROOM_CODE_LENGTH);
 
-export const roomUrl = (code: string) => `${WS_BASE}?room=${encodeURIComponent(code)}`;
+export const roomUrl = (code: string) => gameSocketUrl("tictactoe", code);
 
 const BOARD_SIZE = 3;
 
