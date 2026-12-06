@@ -11,6 +11,8 @@
 		onChord: () => void;
 		onHover?: (() => void) | undefined;
 		onLeave?: (() => void) | undefined;
+		/** True while the 3D layer draws the blocks, flags and mines over this square. */
+		solid?: boolean;
 	}
 
 	let {
@@ -20,7 +22,8 @@
 		onFlag,
 		onChord,
 		onHover = undefined,
-		onLeave = undefined
+		onLeave = undefined,
+		solid = false
 	}: Props = $props();
 
 	const numberClass = (n: number) => {
@@ -55,8 +58,11 @@
 	aria-label={`Cell ${cell.row + 1}, ${cell.col + 1}`}
 	onclick={handleClick}
 	oncontextmenu={handleContextMenu}
+	data-cell={`${cell.row}-${cell.col}`}
 	onmouseenter={() => onHover?.()}
 	onmouseleave={() => onLeave?.()}
+	onfocus={() => onHover?.()}
+	onblur={() => onLeave?.()}
 	class={[
 		"grid size-8 place-items-center select-none md:size-9",
 		cell.revealed
@@ -69,7 +75,9 @@
 	disabled={status === "won" || status === "lost"}
 >
 	{#if cell.revealed}
-		{#if cell.mine}
+		{#if cell.mine && solid}
+			<span class="opacity-0">*</span>
+		{:else if cell.mine}
 			<Bomb size={18} strokeWidth={2.5} class="text-neon-red arc-glow" />
 		{:else if cell.adj > 0}
 			<span class={["font-pixel text-xs leading-none md:text-sm", numberClass(cell.adj)].join(" ")}>{cell.adj}</span>
@@ -77,7 +85,7 @@
 			<span class="opacity-0">0</span>
 		{/if}
 	{:else}
-		{#if cell.flagged}
+		{#if cell.flagged && !solid}
 			<Flag size={16} strokeWidth={2.5} class="fill-neon-yellow/40 text-neon-yellow" />
 		{:else}
 			<span class="opacity-0">.</span>

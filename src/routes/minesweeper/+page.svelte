@@ -12,7 +12,24 @@
 		console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem;width:100%;");
 	})
 
+	/** The result card waits a moment so the board's blast (or win wave) can play first. */
+	let resultShown = $state(false);
+	$effect(() => {
+		const done = $minesweeper.status === "won" || $minesweeper.status === "lost";
+		if (!done) {
+			resultShown = false;
+			return;
+		}
+		const quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const id = setTimeout(() => (resultShown = true), quick ? 0 : 1100);
+		return () => clearTimeout(id);
+	});
+
+	/** The square last clicked, for the 3D layer's cascades and blasts. */
+	let origin = $state<readonly [number, number] | null>(null);
+
 	const onReveal = (r: number, c: number) => {
+		origin = [r, c];
 		const cell = $minesweeper.grid[r]?.[c];
 		const safeRemainingBefore = $minesweeper.difficulty.rows * $minesweeper.difficulty.cols - $minesweeper.difficulty.mines - $minesweeper.revealedSafe;
 		const flagsBefore = $minesweeper.flags;
@@ -21,6 +38,7 @@
 		if (safeRemainingBefore === 1 && flagsBefore === $minesweeper.difficulty.mines - 1) unlockAchievement("minesweeper-one-left");
 	};
 	const onFlag = (r: number, c: number) => {
+		origin = [r, c];
 		const cell = $minesweeper.grid[r]?.[c];
 		minesweeper.flag(r, c);
 		if (cell && !cell.revealed && !cell.flagged) {
@@ -28,7 +46,10 @@
 			unlockAchievement("minesweeper-first-flag");
 		}
 	};
-	const onChord = (r: number, c: number) => minesweeper.chord(r, c);
+	const onChord = (r: number, c: number) => {
+		origin = [r, c];
+		minesweeper.chord(r, c);
+	};
 
 	const reset = () => {
 		resetThisGame = true;
@@ -114,9 +135,11 @@
 				{onChord}
 				{onHover}
 				{onLeave}
+				{hovered}
+				{origin}
 			/>
 
-			{#if $minesweeper.status === "won" || $minesweeper.status === "lost"}
+			{#if resultShown && ($minesweeper.status === "won" || $minesweeper.status === "lost")}
 				<div class="absolute inset-0 z-20 grid place-items-center p-4">
 					<div class="absolute inset-0 bg-ink/70"></div>
 					<div class={`arc-panel animate-pop-in relative w-full max-w-sm p-6 text-center ${$minesweeper.status === "won" ? "tone-lime" : "tone-red"}`}>
