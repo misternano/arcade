@@ -138,6 +138,12 @@ export const ACHIEVEMENTS: Achievement[] = [
 		category: "tictactoe"
 	},
 	{
+		id: "tictactoe-hot-seat",
+		title: "Couch Clash",
+		description: "Finish a two-player Tic-Tac-Toe game on one screen.",
+		category: "tictactoe"
+	},
+	{
 		id: "tictactoe-cats-game-3",
 		title: "Cat's Game",
 		description: "Draw 3 Tic-Tac-Toe games.",

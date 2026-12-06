@@ -15,7 +15,7 @@
 	import { cpuMove, type CpuLevel } from "./lib/cpu"
 	import { Icon } from "./components"
 	import { onDestroy, onMount, tick, untrack } from "svelte"
-	import { ArrowBigRight, Circle, Copy, Cpu, Crown, Globe, LoaderCircle, RotateCcw, X } from "@lucide/svelte"
+	import { ArrowBigRight, Circle, Copy, Cpu, Crown, Globe, LoaderCircle, RotateCcw, Users, X } from "@lucide/svelte"
 	import { browser } from "$app/env"
 	import { incrementAchievementProgress, unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
@@ -24,9 +24,9 @@
 	const WS_OPEN = 1
 
 	// ----------------------------
-	// Mode: vs CPU (local) or online rooms
+	// Mode: vs CPU, two players on one screen, or online rooms
 	// ----------------------------
-	type Mode = "cpu" | "online"
+	type Mode = "cpu" | "local" | "online"
 	type Side = "X" | "O"
 	type Settings = { mode: Mode; level: CpuLevel; side: Side }
 
@@ -35,13 +35,15 @@
 	const CPU_DELAY_MS = 450
 
 	const sanitize = (raw: Partial<Settings> | null): Settings => ({
-		mode: raw?.mode === "online" ? "online" : "cpu",
+		mode: raw?.mode === "local" || raw?.mode === "online" ? raw.mode : "cpu",
 		level: raw?.level === "hard" ? "hard" : "easy",
 		side: raw?.side === "O" ? "O" : "X"
 	})
 
 	let settings = $state<Settings>({ ...DEFAULTS })
 	const vsCpu = $derived(settings.mode === "cpu")
+	const local = $derived(settings.mode === "local")
+	const online = $derived(settings.mode === "online")
 	const cpuSide = $derived<Side>(settings.side === "X" ? "O" : "X")
 	/** True when the human's last move came from the keyboard, so focus should follow the CPU's reply. */
 	let keyboardPlay = false
@@ -101,6 +103,7 @@
 		if (key === finishedBoardKey) return
 		finishedBoardKey = key
 
+		if (local) unlockAchievement("tictactoe-hot-seat")
 		if (s === State.Won && me && w === me) {
 			unlockAchievement("win-tictactoe")
 			if (opponentThreatSeen) unlockAchievement("tictactoe-comeback-line")
@@ -517,18 +520,18 @@
 
 	const updateSettings = (change: Partial<Settings>) => {
 		const next = { ...settings, ...change }
-		if (next.mode === "cpu" && roomCode) leaveRoom()
+		if (next.mode !== "online" && roomCode) leaveRoom()
 		settings = next
 		writeJsonStorage(SETTINGS_KEY, settings)
 		newRound()
 	}
 
-	/** Places a mark on the local board (vs CPU), scoring move achievements for the human's moves. */
+	/** Places a mark on the on-screen board (vs CPU or 2 players), scoring move achievements for human moves. */
 	const playLocal = (r: number, c: number, mark: Mark) => {
 		if (board[r]?.[c] !== Move.Empty || safeEvaluate(board).state !== State.Playing) return
 		const before = board
 		const after = board.map((row, i) => (i === r ? row.map((cell, j) => (j === c ? mark : cell)) : row.slice()))
-		if (mark === settings.side) noteConfirmedMove(before, after, mark)
+		if (local || mark === settings.side) noteConfirmedMove(before, after, mark)
 		board = after
 		turn = opponentOf(mark)
 	}
@@ -552,6 +555,12 @@
 	})
 
 	const onTile = (r: number, c: number, e: MouseEvent) => {
+		if (local) {
+			playLocal(r, c, turn === Move.O ? Move.O : Move.X)
+			// The pressed tile turns into a mark, so keyboard focus moves on to the next open one.
+			if (e.detail === 0) void tick().then(focusNextAvailableTile)
+			return
+		}
 		if (vsCpu) {
 			if (turn !== settings.side) return
 			keyboardPlay = e.detail === 0
@@ -561,7 +570,7 @@
 		sendMove(r, c)
 	}
 
-	const playAgain = () => (vsCpu ? newRound() : sendReset())
+	const playAgain = () => (online ? sendReset() : newRound())
 
 	const sendMove = (r: number, c: number) => {
 		if (!roomCode) return
@@ -653,13 +662,14 @@
 	let opponent = $derived(youAre ? players.find((p) => p.mark !== youAre)?.name : undefined)
 	const nameFor = (mark: "X" | "O") =>
 		vsCpu ? (mark === settings.side ? "You" : `CPU · ${settings.level}`) :
+		local ? `Player ${mark === "X" ? 1 : 2}` :
 		players.find((p) => p.mark === mark)?.name ?? (roomCode ? (youAre === mark ? userName : "Waiting…") : `Player ${mark}`)
 </script>
 
 
 <main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
 	<header class="mx-auto mb-10 max-w-5xl text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {roomCode ? `Room ${roomCode}` : vsCpu ? "vs CPU" : "Online versus"}</p>
+		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {roomCode ? `Room ${roomCode}` : vsCpu ? "vs CPU" : local ? "Local versus" : "Online versus"}</p>
 		<h1 class="arc-title tone-pink mt-4 text-3xl sm:text-5xl">Tic-Tac-Toe</h1>
 	</header>
 
@@ -723,7 +733,7 @@
 						{#if col !== Move.Empty}
 							<Icon move={col} />
 						{:else if gameState === State.Playing}
-							{@const locked = vsCpu ? turn !== settings.side : !roomCode || Boolean(youAre && !yourTurn)}
+							{@const locked = local ? false : vsCpu ? turn !== settings.side : !roomCode || Boolean(youAre && !yourTurn)}
 							<button
 								type="button"
 								onclick={(e) => onTile(r, c, e)}
@@ -770,7 +780,7 @@
 					<div class="absolute inset-0 bg-ink/70"></div>
 					<div class={`arc-panel animate-pop-in relative w-full p-5 text-center ${gameState === State.Won ? (winner === Move.X ? "tone-pink" : "tone-cyan") : "tone-violet"}`}>
 						<h2 class="arc-title text-xl text-(--tone) sm:text-2xl">
-							{gameState !== State.Won ? "Draw" : vsCpu ? (cpuWon ? "CPU wins" : "You win") : `${winner} wins`}
+							{gameState !== State.Won ? "Draw" : vsCpu ? (cpuWon ? "CPU wins" : "You win") : local && winner ? `${nameFor(winner)} wins` : `${winner} wins`}
 						</h2>
 						<p class="mt-2 text-2xl leading-none text-phosphor">
 							{gameState !== State.Won ? "Nobody blinks." : cpuWon ? "Beep boop. Again?" : "In your face!"}
@@ -792,7 +802,7 @@
 	</div>
 
 	<section class="arc-panel tone-pink mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-5" aria-label="Game options">
-		<div class="flex gap-2" role="group" aria-label="Opponent">
+		<div class="flex flex-wrap justify-center gap-2" role="group" aria-label="Opponent">
 			<button
 				type="button"
 				class={`arc-btn ${vsCpu ? "tone-pink" : "arc-btn-ghost tone-pink"}`}
@@ -803,9 +813,17 @@
 			</button>
 			<button
 				type="button"
-				class={`arc-btn ${!vsCpu ? "tone-pink" : "arc-btn-ghost tone-pink"}`}
-				aria-pressed={!vsCpu}
-				onclick={() => vsCpu && updateSettings({ mode: "online" })}
+				class={`arc-btn ${local ? "tone-pink" : "arc-btn-ghost tone-pink"}`}
+				aria-pressed={local}
+				onclick={() => !local && updateSettings({ mode: "local" })}
+			>
+				<Users size={14} strokeWidth={2.5} /> 2 Players
+			</button>
+			<button
+				type="button"
+				class={`arc-btn ${online ? "tone-pink" : "arc-btn-ghost tone-pink"}`}
+				aria-pressed={online}
+				onclick={() => !online && updateSettings({ mode: "online" })}
 			>
 				<Globe size={14} strokeWidth={2.5} /> Online
 			</button>
@@ -842,6 +860,11 @@
 				</button>
 			</div>
 			<p class="font-pixel-label text-center text-[0.5rem] text-faint">X moves first</p>
+		{:else if local}
+			<button type="button" class="arc-btn tone-yellow" onclick={newRound}>
+				<RotateCcw size={14} strokeWidth={2.5} /> New game
+			</button>
+			<p class="font-pixel-label text-center text-[0.5rem] text-faint">Take turns on this screen · X moves first</p>
 		{:else}
 			<p class="text-center text-xl leading-tight text-dim">
 				<span class="text-phosphor">{me}</span>
