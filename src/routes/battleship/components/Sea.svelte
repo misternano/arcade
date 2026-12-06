@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ROWS, SIZE, coord } from "../lib/game"
 	import type { CellLook } from "../lib/view"
+	import ShipLayer, { type GhostShip, type ShipOnBoard } from "./ShipLayer.svelte"
 
 	interface Props {
 		label: string
@@ -10,9 +11,16 @@
 		onHover?: (cell: readonly [number, number] | null) => void
 		isDisabled?: (r: number, c: number) => boolean
 		small?: boolean
+		/** Ships drawn as 3D models over the water. Without them, ship cells are shaded flat. */
+		ships?: ReadonlyArray<ShipOnBoard>
+		/** A see-through ship following the pointer while placing. */
+		ghost?: GhostShip | null
 	}
 
-	let { label, look, onCell, onHover, isDisabled, small = false }: Props = $props()
+	let { label, look, onCell, onHover, isDisabled, small = false, ships, ghost = null }: Props = $props()
+
+	/** True once the 3D layer is drawing; until then (or if WebGL is unavailable) ship cells stay shaded. */
+	let models = $state(false)
 
 	const idx = Array.from({ length: SIZE }, (_, i) => i)
 
@@ -21,7 +29,7 @@
 </script>
 
 <div
-	class={`grid gap-px ${small ? "[--c:1.1rem] sm:[--c:1.3rem]" : "[--c:min(2.4rem,calc((100vw-4.5rem)/11))]"}`}
+	class={`relative isolate grid gap-px ${small ? "[--c:1.1rem] sm:[--c:1.3rem]" : "[--c:min(2.4rem,calc((100vw-4.5rem)/11))]"}`}
 	style="grid-template-columns: repeat(11, var(--c)); grid-template-rows: repeat(11, var(--c));"
 	role="group"
 	aria-label={label}
@@ -36,13 +44,13 @@
 		{#each idx as c (c)}
 			{@const l = look(r, c)}
 			{@const cls = `relative grid place-items-center border border-line/45
-				${l.preview === "ok" ? "bg-neon-yellow/45" : l.preview === "bad" ? "bg-neon-red/45" : l.sunk ? "bg-neon-red/25" : l.ship ? "bg-neon-blue/35 shadow-[inset_-2px_-2px_0_rgb(0_0_0/0.35),inset_2px_2px_0_rgb(255_255_255/0.15)]" : "bg-ink"}
+				${l.preview === "ok" ? "bg-neon-yellow/45" : l.preview === "bad" ? "bg-neon-red/45" : l.sunk ? (models ? "bg-neon-red/10" : "bg-neon-red/25") : l.ship && models ? "bg-ink" : l.ship ? "bg-neon-blue/35 shadow-[inset_-2px_-2px_0_rgb(0_0_0/0.35),inset_2px_2px_0_rgb(255_255_255/0.15)]" : "bg-ink"}
 				${l.last ? "outline-2 -outline-offset-2 outline-neon-yellow" : ""}`}
 			{#snippet mark()}
 				{#if l.hit}
-					<span class={`block size-[55%] rotate-45 bg-neon-red shadow-[0_0_8px_var(--color-neon-red)] ${l.last ? "animate-pop-in" : ""}`}></span>
+					<span class={`relative z-20 block size-[55%] rotate-45 bg-neon-red shadow-[0_0_8px_var(--color-neon-red)] ${l.last ? "animate-pop-in" : ""}`}></span>
 				{:else if l.miss}
-					<span class="block size-[22%] bg-dim/70"></span>
+					<span class="relative z-20 block size-[22%] bg-dim/70"></span>
 				{/if}
 			{/snippet}
 			{#if onCell}
@@ -64,4 +72,11 @@
 			{/if}
 		{/each}
 	{/each}
+
+	{#if ships}
+		<!-- Absolutely placed in the 10 × 10 cell area, above the water and below the hit and miss marks. -->
+		<div class="pointer-events-none absolute inset-0 z-10" style="grid-column: 2 / span 10; grid-row: 2 / span 10;">
+			<ShipLayer {ships} {ghost} onReady={(ok) => (models = ok)} />
+		</div>
+	{/if}
 </div>

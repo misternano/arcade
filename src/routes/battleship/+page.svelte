@@ -403,6 +403,16 @@
 		}
 	}
 
+	// Ships drawn as 3D models: your fleet in full, the enemy's only once sunk (or all of it when the game ends).
+	const placedShips = $derived(fleet.map((p) => ({ p, sunk: false })))
+	const placementGhost = $derived(preview ? { p: preview.p, ok: preview.ok } : null)
+	const ownShips = $derived(seas[viewer].fleet.map((p) => ({ p, sunk: isSunk(seas[viewer], p) })))
+	const enemyShips = $derived(
+		seas[target].fleet
+			.filter((p) => phase === "over" || isSunk(seas[target], p))
+			.map((p) => ({ p, sunk: isSunk(seas[target], p) }))
+	)
+
 	const targetLocked = (r: number, c: number) =>
 		phase !== "battle" || cpuTurn || awaitingPass || (online && (shooter !== you || !room.full)) || seas[target].shots[r][c] !== null
 
@@ -484,7 +494,7 @@
 					<p class="font-pixel-label mb-3 text-[0.5rem] text-neon-blue">
 						{settings.mode !== "local" ? "Your waters" : `${nameOf(placer)}'s waters`}
 					</p>
-					<Sea label="Your waters" look={ownLook} onCell={onPlaceCell} onHover={(c) => (hover = c)} />
+					<Sea label="Your waters" look={ownLook} onCell={onPlaceCell} onHover={(c) => (hover = c)} ships={placedShips} ghost={placementGhost} />
 				</div>
 
 				<div class="arc-panel tone-blue flex w-full max-w-sm flex-col gap-4 p-4">
@@ -545,7 +555,7 @@
 						<p class="font-pixel-label mb-3 text-[0.5rem] text-neon-blue">
 							{settings.mode !== "local" ? "Enemy waters" : `${nameOf(target)}'s waters`}
 						</p>
-						<Sea label="Enemy waters" look={enemyLook} onCell={onTargetCell} isDisabled={targetLocked} />
+						<Sea label="Enemy waters" look={enemyLook} onCell={onTargetCell} isDisabled={targetLocked} ships={enemyShips} />
 
 						{#if phase === "over" && winner !== null}
 							{@const won = settings.mode === "local" || winner === viewer}
@@ -571,7 +581,7 @@
 						<p class="font-pixel-label text-[0.5rem] text-faint">
 							{settings.mode !== "local" ? "Your fleet" : `${nameOf(viewer)}'s fleet`}
 						</p>
-						<Sea label="Your fleet" look={ownLook} small />
+						<Sea label="Your fleet" look={ownLook} small ships={ownShips} />
 						{@render fleetStatus(seas[viewer], "Damage report", true)}
 						<div class="flex items-baseline justify-between gap-3 border-t-2 border-line/60 pt-2">
 							<span class="font-pixel-label text-[0.5rem] text-faint">Accuracy</span>
