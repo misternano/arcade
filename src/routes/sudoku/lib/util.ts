@@ -182,3 +182,44 @@ export const computeConflicts = (board: Board): Set<string> => {
 export const isBoardComplete = (board: Board): boolean => {
 	return board.every((row) => row.every((cell) => cell.value !== null));
 };
+
+/**
+ * Solves a board from its current values, always filling the square with the fewest candidates next.
+ * Returns null if the values cannot all stand in one solution, or if the search gives up after `limit` steps.
+ */
+export const solveBoard = (board: Board, limit = 200_000): NumberGrid | null => {
+	const grid: NumberGrid = board.map((row) => row.map((cell) => cell.value ?? 0));
+	for (let row = 0; row < SIZE; row++) {
+		for (let col = 0; col < SIZE; col++) {
+			const value = grid[row][col];
+			if (!isDigit(value)) continue;
+			grid[row][col] = 0;
+			const ok = isSafePlacement(grid, row, col, value);
+			grid[row][col] = value;
+			if (!ok) return null;
+		}
+	}
+
+	let steps = 0;
+	const search = (): boolean => {
+		if (++steps > limit) return false;
+		let best: { row: number; col: number; options: Digit[] } | null = null;
+		for (let row = 0; row < SIZE; row++) {
+			for (let col = 0; col < SIZE; col++) {
+				if (grid[row][col] !== 0) continue;
+				const options = DIGITS.filter((d) => isSafePlacement(grid, row, col, d));
+				if (!best || options.length < best.options.length) best = { row, col, options };
+				if (options.length === 0) return false;
+			}
+		}
+		if (!best) return true;
+		for (const d of best.options) {
+			grid[best.row][best.col] = d;
+			if (search()) return true;
+		}
+		grid[best.row][best.col] = 0;
+		return false;
+	};
+
+	return search() ? grid : null;
+};

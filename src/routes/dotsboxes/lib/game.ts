@@ -153,3 +153,13 @@ export const cpuMove = (b: Board, me: Player, level: CpuLevel = "hard", rand: ()
 	}
 	return pick(best, rand);
 };
+
+/** What drawing a line does for the player who draws it: closes boxes, is safe, or hands over `boxes`. */
+export type LineOutlook = Readonly<{ kind: "scores" | "safe" | "gives"; boxes: number }>;
+
+export const lineOutlook = (b: Board, l: Line, me: Player): LineOutlook => {
+	const closed = closes(b, l);
+	if (closed) return { kind: "scores", boxes: closed };
+	if (isSafe(b, l)) return { kind: "safe", boxes: 0 };
+	return { kind: "gives", boxes: giveaway(b, l, me) };
+};

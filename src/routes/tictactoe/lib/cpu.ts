@@ -87,3 +87,16 @@ export const cpuMove = (b: Board, me: Mark, level: CpuLevel = "hard", rand: () =
 	}
 	return pick(best, rand)
 }
+
+export type Outlook = "win" | "draw" | "loss"
+
+/** For each open square: how the game ends for `mover` if they take it and both sides then play perfectly. */
+export const outlooks = (b: Board, mover: Mark): Map<string, Outlook> => {
+	const out = new Map<string, Outlook>()
+	if (winnerOf(b)) return out
+	for (const spot of openSpots(b)) {
+		const s = score(play(b, spot, mover), mover, opponentOf(mover))
+		out.set(`${spot[0]}:${spot[1]}`, s > 0 ? "win" : s < 0 ? "loss" : "draw")
+	}
+	return out
+}

@@ -20,13 +20,19 @@ export const STORAGE_KEYS = {
 			debug: "snake:debug",
 			hiScore: "snake:hiScore"
 		},
+		sudoku: {
+			debug: "sudoku:debug"
+		},
 		dotsboxes: {
+			debug: "dotsboxes:debug",
 			settings: "dotsboxes:settings"
 		},
 		tictactoe: {
+			debug: "tictactoe:debug",
 			settings: "tictactoe:settings"
 		},
 		battleship: {
+			debug: "battleship:debug",
 			settings: "battleship:settings"
 		}
 	}

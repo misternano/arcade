@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { DIGITS, SIZE, cellKey, computeConflicts, generatePuzzleBoard, isBoardComplete, isDigit } from "./lib/util"
+	import { DIGITS, SIZE, cellKey, computeConflicts, generatePuzzleBoard, isBoardComplete, isDigit, solveBoard } from "./lib/util"
 	import type { Board, Cell, Digit } from "./lib/util"
 	import { Selector } from "./components";
 	import { onMount, untrack } from "svelte";
 	import { unlockAchievement } from "#lib/achievements.ts";
+	import { debugFlag } from "#lib/debugFlag.svelte.ts";
+	import { DebugPanel } from "../components";
 
 	onMount(() => {
 		console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem");
@@ -34,6 +36,21 @@
 	}
 
 	const conflictSet: Set<string> = $derived(computeConflicts(board))
+
+	/** Debug mode (localStorage `sudoku:debug` or `arcade:debug` = "1") pencils in a solution. */
+	const debug = debugFlag("sudoku")
+	/** A solution that keeps every value on the board, or failing that one from the givens alone. */
+	const debugSolve = $derived.by(() => {
+		if (!debug.on) return null
+		const fromHere = solveBoard(board)
+		if (fromHere) return { grid: fromHere, fromHere: true }
+		const givens = solveBoard(board.map((row) => row.map((cell) => (cell.fixed ? cell : { ...cell, value: null }))))
+		return givens ? { grid: givens, fromHere: false } : null
+	})
+	const filledCount = $derived(board.flat().filter((cell) => cell.value !== null).length)
+	const wrongCount = $derived(
+		debugSolve ? board.flat().filter((cell, i) => cell.value !== null && cell.value !== debugSolve.grid[Math.floor(i / SIZE)][i % SIZE]).length : 0
+	)
 	const hasWon = $derived(isBoardComplete(board) && conflictSet.size === 0)
 
 	$effect.pre(() => {
@@ -154,6 +171,23 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
+{#if debug.on}
+	<DebugPanel
+		status={hasWon ? "won" : "playing"}
+		rows={[
+			["filled", `${filledCount} / ${SIZE * SIZE}`],
+			["givens", board.flat().filter((cell) => cell.fixed).length],
+			["conflicts", conflictSet.size],
+			["solvable from here", debugSolve ? (debugSolve.fromHere ? "yes" : "no") : "?"],
+			["off the solution", wrongCount],
+			["selected", selectedRow === null || selectedCol === null ? "-" : `r${selectedRow + 1} c${selectedCol + 1}`]
+		]}
+		onReset={newGame}
+	>
+		<p class="pt-1 text-base text-faint">Small yellow digits are the solution; a red corner marks an entry off it.</p>
+	</DebugPanel>
+{/if}
+
 <main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
 	<header class="mx-auto mb-8 max-w-5xl text-center">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Logic board</p>
@@ -200,6 +234,14 @@
 									>
 										{#if selected}
 											<span class="pointer-events-none absolute inset-0 border-2 border-neon-yellow" aria-hidden="true"></span>
+										{/if}
+										{#if debugSolve && !cell.fixed}
+											{@const answer = debugSolve.grid[r][c]}
+											{#if cell.value === null}
+												<span class="font-pixel pointer-events-none absolute right-0.5 bottom-0.5 text-[0.45rem] text-neon-yellow/80" data-answer={answer}>{answer}</span>
+											{:else if cell.value !== answer}
+												<span class="pointer-events-none absolute top-0 right-0 size-0 border-t-8 border-l-8 border-t-neon-red border-l-transparent" data-wrong></span>
+											{/if}
 										{/if}
 										{#if cell.value !== null}
 											<span class="relative">{cell.value}</span>

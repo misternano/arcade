@@ -7,19 +7,24 @@
 		drawLine,
 		isOver,
 		lineKey,
+		lineOutlook,
 		lineOwner,
 		newBoard,
+		openLines,
 		scores,
+		sidesDrawn,
 		type Board,
 		type BoardSize,
 		type CpuLevel,
 		type Line,
+		type LineOutlook,
 		type Player
 	} from "./lib/game"
 	import { unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
-	import { RoomPanel } from "../components"
+	import { debugFlag } from "#lib/debugFlag.svelte.ts"
+	import { DebugPanel, RoomPanel } from "../components"
 
 	type Mode = "cpu" | "local" | "online"
 	type Settings = { mode: Mode; level: CpuLevel; size: BoardSize }
@@ -222,8 +227,42 @@
 
 	// Board geometry: dots sit on even rows/cols of a (2n + 1)² grid, lines and boxes on the rest.
 	const span = $derived(Array.from({ length: board.size * 2 + 1 }, (_, i) => i))
+
+	/** Debug mode (localStorage `dotsboxes:debug` or `arcade:debug` = "1") shows what each open line would do. */
+	const debug = debugFlag("dotsboxes")
+	const debugLines = $derived(
+		debug.on && !over ? new Map(openLines(board).map((l) => [lineKey(l), lineOutlook(board, l, turn)] as const)) : new Map<string, LineOutlook>()
+	)
+	const debugCount = (kind: LineOutlook["kind"]) => [...debugLines.values()].filter((o) => o.kind === kind).length
+	const cheapestGift = $derived(
+		Math.min(...[...debugLines.values()].filter((o) => o.kind === "gives").map((o) => o.boxes))
+	)
+	const debugTint: Record<LineOutlook["kind"], string> = {
+		scores: "bg-neon-lime/70",
+		safe: "bg-neon-violet/45",
+		gives: "bg-neon-red/55"
+	}
 	const track = $derived(`repeat(${board.size}, var(--dot) var(--cell)) var(--dot)`)
 </script>
+
+{#if debug.on}
+	<DebugPanel
+		status={over ? "over" : `turn: ${nameOf(turn)}`}
+		rows={[
+			["mode", settings.mode === "cpu" ? `cpu · ${settings.level}` : settings.mode],
+			["size", `${board.size} × ${board.size}`],
+			["score", `${score[0]} – ${score[1]}`],
+			["open lines", debugLines.size],
+			["scoring", debugCount("scores")],
+			["safe", debugCount("safe")],
+			["cheapest give", Number.isFinite(cheapestGift) ? `${cheapestGift} box${cheapestGift === 1 ? "" : "es"}` : "-"],
+			["room", online ? `${room.code || "-"} · you P${me + 1}` : "-"]
+		]}
+		onReset={() => newGame()}
+	>
+		<p class="pt-1 text-base text-faint">Lines: green scores · violet safe · red gives boxes away. Numbers are sides drawn.</p>
+	</DebugPanel>
+{/if}
 
 <main class="min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
 	<header class="mb-8 text-center">
@@ -261,6 +300,8 @@
 								<span class={`grid place-items-center ${owner === null ? "" : `animate-pop-in bg-(--tone)/20 ${toneOf(owner)}`}`}>
 									{#if owner !== null}
 										<span class="arc-glow font-pixel text-[0.5rem] text-(--tone) sm:text-[0.625rem]">{tagOf(owner)}</span>
+									{:else if debug.on}
+										<span class="font-pixel text-[0.5rem] text-faint" data-sides>{sidesDrawn(board, (gr - 1) / 2, (gc - 1) / 2)}</span>
 									{/if}
 								</span>
 							{:else}
@@ -269,6 +310,7 @@
 									: { kind: "v", r: (gr - 1) / 2, c: gc / 2 }}
 								{@const owner = lineOwner(board, line)}
 								{@const locked = owner !== null || over || cpuTurn || onlineLocked}
+								{@const hint = debugLines.get(lineKey(line))}
 								<button
 									type="button"
 									data-line={lineKey(line)}
@@ -283,8 +325,9 @@
 											${owner !== null
 												? `bg-(--tone) shadow-[0_0_8px_var(--tone)] ${lastKey === lineKey(line) ? "animate-flicker brightness-125" : ""}`
 												: locked
-													? "bg-line/25"
-													: "bg-line/25 group-hover:bg-(--tone)/60 group-focus-visible:bg-(--tone)/60"}`}
+													? (hint ? debugTint[hint.kind] : "bg-line/25")
+													: `${hint ? debugTint[hint.kind] : "bg-line/25"} group-hover:bg-(--tone)/60 group-focus-visible:bg-(--tone)/60`}`}
+										data-outlook={hint?.kind}
 									></span>
 								</button>
 							{/if}

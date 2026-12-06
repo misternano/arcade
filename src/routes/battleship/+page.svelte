@@ -32,7 +32,8 @@
 	import { unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
-	import { RoomPanel } from "../components"
+	import { debugFlag } from "#lib/debugFlag.svelte.ts"
+	import { DebugPanel, RoomPanel } from "../components"
 
 	type Player = 0 | 1
 	type Mode = "cpu" | "local" | "online"
@@ -67,6 +68,8 @@
 	let handoff = $state<{ to: Player; next: "placing" | "battle" } | null>(null)
 
 	let log = $state("")
+	/** Debug mode (localStorage `battleship:debug` or `arcade:debug` = "1") reveals the enemy fleet. */
+	const debug = debugFlag("battleship")
 	let last = $state<{ sea: Player; r: number; c: number } | null>(null)
 
 	// ---------- online ----------
@@ -395,7 +398,7 @@
 		const sunk = Boolean(ship && isSunk(sea, ship))
 		const mark = sea.shots[r][c]
 		return {
-			ship: phase === "over" && Boolean(ship),
+			ship: (phase === "over" || debug.on) && Boolean(ship),
 			sunk,
 			hit: mark === "hit",
 			miss: mark === "miss",
@@ -414,8 +417,17 @@
 	})
 	const ownShips = $derived(seas[viewer].fleet.map((p) => onBoard(seas[viewer], p)))
 	const enemyShips = $derived(
-		seas[target].fleet.filter((p) => phase === "over" || isSunk(seas[target], p)).map((p) => onBoard(seas[target], p))
+		seas[target].fleet
+			.filter((p) => phase === "over" || debug.on || isSunk(seas[target], p))
+			.map((p) => ({ ...onBoard(seas[target], p), peek: phase !== "over" && !isSunk(seas[target], p) }))
 	)
+
+	const debugFleet = (p: Player) =>
+		seas[p].fleet.map((ship) => {
+			const cells = placementCells(ship)
+			const hits = cells.filter(([r, c]) => seas[p].shots[r][c] === "hit").length
+			return [`${shipById(ship.id).name}`, `${coord(ship.r, ship.c)} ${ship.o === "h" ? "→" : "↓"} · ${hits}/${cells.length}`] as const
+		})
 
 	const targetLocked = (r: number, c: number) =>
 		phase !== "battle" || cpuTurn || awaitingPass || (online && (shooter !== you || !room.full)) || seas[target].shots[r][c] !== null
@@ -450,6 +462,29 @@
 </script>
 
 <svelte:window onkeydown={onKeydown} />
+
+{#if debug.on}
+	<DebugPanel
+		status={`phase: ${phase}`}
+		rows={[
+			["mode", settings.mode === "cpu" ? `cpu · ${settings.level}` : settings.mode],
+			["turn", phase === "battle" ? nameOf(shooter) : "-"],
+			["screen", `${nameOf(viewer)} → ${nameOf(target)}`],
+			["shots / hits", `${stats[0].shots}/${stats[0].hits} · ${stats[1].shots}/${stats[1].hits}`]
+		]}
+		onReset={() => newGame()}
+	>
+		<p class="font-pixel-label pt-2 text-[0.5rem] text-neon-yellow">{nameOf(target)} fleet</p>
+		{#each debugFleet(target) as [name, where] (name)}
+			<div class="flex justify-between gap-2"><span class="text-dim">{name}</span><span>{where}</span></div>
+		{:else}
+			<p class="text-dim">{phase === "placing" ? "Not placed yet" : "None"}</p>
+		{/each}
+		{#if online && phase !== "over"}
+			<p class="text-base text-faint">Online, the room only sends ships you have sunk.</p>
+		{/if}
+	</DebugPanel>
+{/if}
 
 {#snippet fleetStatus(sea: SeaState, title: string, reveal: boolean)}
 	<div class="flex flex-col gap-1.5">

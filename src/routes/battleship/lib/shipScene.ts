@@ -16,8 +16,8 @@ const LEAN_RIGHT = 0.32
 const LEAN_UP = 0.72
 const CAMERA_HEIGHT = 20
 
-/** `hits` are the ship's hit squares, counted from the bow. */
-export type ShipOnBoard = Readonly<{ p: Placement; sunk: boolean; hits?: ReadonlyArray<number> }>
+/** `hits` are the ship's hit squares, counted from the bow; `peek` draws it see-through (the debug reveal). */
+export type ShipOnBoard = Readonly<{ p: Placement; sunk: boolean; hits?: ReadonlyArray<number>; peek?: boolean }>
 export type GhostShip = Readonly<{ p: Placement; ok: boolean }>
 
 type Entry = {
@@ -161,7 +161,7 @@ export function createShipScene(T: typeof THREE, el: HTMLElement) {
 	const apply = (list: ReadonlyArray<ShipOnBoard>, g: GhostShip | null) => {
 		const wanted = new Map<string, [Placement, ShipStyle, ReadonlyArray<number>]>()
 		for (const s of list) {
-			const style: ShipStyle = s.sunk ? "sunk" : "afloat"
+			const style: ShipStyle = s.sunk ? "sunk" : s.peek ? "ghost-ok" : "afloat"
 			wanted.set(keyOf(s.p, style), [s.p, style, s.hits ?? []])
 		}
 		if (g) {

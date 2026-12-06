@@ -12,13 +12,15 @@
 		type Player,
 		type ServerEvent
 	} from "./lib/protocol"
-	import { cpuMove, type CpuLevel } from "./lib/cpu"
+	import { cpuMove, outlooks, type CpuLevel, type Outlook } from "./lib/cpu"
 	import { Icon } from "./components"
 	import { onDestroy, onMount, tick, untrack } from "svelte"
 	import { ArrowBigRight, Circle, Copy, Cpu, Crown, Globe, LoaderCircle, RotateCcw, Users, X } from "@lucide/svelte"
 	import { browser } from "$app/env"
 	import { incrementAchievementProgress, unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
+	import { debugFlag } from "#lib/debugFlag.svelte.ts"
+	import { DebugPanel } from "../components"
 
 	const WS_CONNECTING = 0
 	const WS_OPEN = 1
@@ -55,6 +57,8 @@
 	})
 
 	let boardEl = $state<HTMLElement | undefined>()
+	/** Debug mode (localStorage `tictactoe:debug` or `arcade:debug` = "1") marks how each open square plays out. */
+	const debug = debugFlag("tictactoe")
 	let statusEl = $state<HTMLElement | undefined>()
 
 	const focusNextAvailableTile = () => {
@@ -622,6 +626,14 @@
 	const gameState: State = $derived(evaluation.state)
 	const cpuWon = $derived(vsCpu && gameState === State.Won && winner === cpuSide)
 
+	/** Perfect-play result of each open square for the player to move, while debugging. */
+	const debugOutlooks = $derived(debug.on && gameState === State.Playing ? outlooks(board, turn === Move.O ? Move.O : Move.X) : new Map<string, Outlook>())
+	const bestOutlook = $derived.by(() => {
+		const all = [...debugOutlooks.values()]
+		return all.includes("win") ? "win" : all.includes("draw") ? "draw" : all.length ? "loss" : "-"
+	})
+	const outlookBadge: Record<Outlook, string> = { win: "text-neon-lime", draw: "text-neon-violet", loss: "text-neon-red" }
+
 	const winningKeys = $derived(evaluation.winningCells.map(([r, c]) => `${r}:${c}`))
 	const winningKeySet = $derived(new Set(winningKeys))
 	const winIndexByKey = $derived(new Map(winningKeys.map((k, i) => [k, i])))
@@ -666,6 +678,23 @@
 		players.find((p) => p.mark === mark)?.name ?? (roomCode ? (youAre === mark ? userName : "Waiting…") : `Player ${mark}`)
 </script>
 
+
+{#if debug.on}
+	<DebugPanel
+		status={`state: ${State[gameState].toLowerCase()}`}
+		rows={[
+			["mode", vsCpu ? `cpu · ${settings.level} · you ${settings.side}` : settings.mode],
+			["turn", turn || "-"],
+			["winner", winner ?? "-"],
+			["room", roomCode ? `${roomCode} · you ${youAre ?? "?"}` : "-"],
+			["players", players.length],
+			["best result", bestOutlook]
+		]}
+		onReset={playAgain}
+	>
+		<p class="pt-1 text-base text-faint">Squares: W win · D draw · L loss, with perfect play from here.</p>
+	</DebugPanel>
+{/if}
 
 <main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
 	<header class="mx-auto mb-10 max-w-5xl text-center">
@@ -730,6 +759,12 @@
 									? "border-line bg-ink opacity-50"
 									: "border-line bg-ink shadow-[inset_3px_3px_0_0_rgb(0_0_0/0.6)]"}`}
 					>
+						{#if debugOutlooks.has(`${r}:${c}`)}
+							{@const o = debugOutlooks.get(`${r}:${c}`)!}
+							<span class={`font-pixel pointer-events-none absolute top-1 left-1.5 z-10 text-[0.55rem] ${outlookBadge[o]}`} data-outlook={o}>
+								{o === "win" ? "W" : o === "draw" ? "D" : "L"}
+							</span>
+						{/if}
 						{#if col !== Move.Empty}
 							<Icon move={col} />
 						{:else if gameState === State.Playing}
