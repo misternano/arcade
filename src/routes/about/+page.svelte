@@ -25,6 +25,10 @@
 			a: "Each day highlights a different game. It's meant as a quick suggestion, not a competitive event."
 		},
 		{
+			q: "How do chips work?",
+			a: "Chips are play money shared by every game, and they're never real money. Solo games take a few chips to start and pay out when you do well. Blackjack and Horse Racing let you bet them. Free play always costs nothing and pays nothing. If you run low, you can top back up to 500 for free. Chips live in your browser like the rest of your data."
+		},
+		{
 			q: "Why don't some games remember my progress?",
 			a: "Game's data is stored in locally in your browser, switching devices or clearing your cookies can cause this."
 		},
