@@ -9,7 +9,8 @@ export type AchievementCategory =
 	| "sudoku"
 	| "snake"
 	| "blackjack"
-	| "minesweeper";
+	| "minesweeper"
+	| "dotsboxes";
 
 export type Achievement = Readonly<{
 	id: string;
@@ -338,11 +339,53 @@ export const ACHIEVEMENTS: Achievement[] = [
 		title: "Whale Mode",
 		description: "Reach 10,000 chips in Blackjack.",
 		category: "blackjack"
+	},
+	{
+		id: "win-dotsboxes",
+		title: "Boxed In",
+		description: "Beat the CPU at Dots & Boxes.",
+		category: "dotsboxes"
+	},
+	{
+		id: "dotsboxes-double",
+		title: "Two for One",
+		description: "Close two boxes with a single line.",
+		category: "dotsboxes"
+	},
+	{
+		id: "dotsboxes-chain",
+		title: "Chain Reaction",
+		description: "Close 4 or more boxes in one turn.",
+		category: "dotsboxes"
+	},
+	{
+		id: "dotsboxes-landslide",
+		title: "Landslide",
+		description: "Beat the Hard CPU by 5 or more boxes.",
+		category: "dotsboxes"
+	},
+	{
+		id: "dotsboxes-big-board",
+		title: "Big Board",
+		description: "Beat the Hard CPU on the 5×5 board.",
+		category: "dotsboxes"
+	},
+	{
+		id: "dotsboxes-even-split",
+		title: "Even Split",
+		description: "Finish a Dots & Boxes game in a tie.",
+		category: "dotsboxes"
+	},
+	{
+		id: "dotsboxes-hot-seat",
+		title: "Hot Seat",
+		description: "Finish a two-player Dots & Boxes game.",
+		category: "dotsboxes"
 	}
 ];
 
 const byId = new Map(ACHIEVEMENTS.map((achievement) => [achievement.id, achievement]));
-const gameCategories: AchievementCategory[] = ["tictactoe", "sudoku", "snake", "blackjack", "minesweeper"];
+const gameCategories: AchievementCategory[] = ["tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes"];
 
 export const readAchievement = (id: string): AchievementUnlock | null => {
 	return readJsonStorage<AchievementUnlock | null>(achievementStorageKey(id), null);

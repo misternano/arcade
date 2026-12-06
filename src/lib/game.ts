@@ -1,6 +1,6 @@
 import { setLastGame } from "./lastGame"
 
-export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper"
+export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes"
 
 export type GameMeta = {
 	slug: GameId
@@ -46,6 +46,13 @@ export const GAMES: GameMeta[] = [
 		path: "/minesweeper",
 		tagline: "Clear the grid. Trust the numbers. Don't explode.",
 		tone: "tone-cyan"
+	},
+	{
+		slug: "dotsboxes",
+		name: "Dots & Boxes",
+		path: "/dotsboxes",
+		tagline: "Draw lines, close boxes, steal the whole chain.",
+		tone: "tone-red"
 	}
 ] as const
 

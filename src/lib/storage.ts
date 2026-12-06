@@ -19,6 +19,9 @@ export const STORAGE_KEYS = {
 		snake: {
 			debug: "snake:debug",
 			hiScore: "snake:hiScore"
+		},
+		dotsboxes: {
+			settings: "dotsboxes:settings"
 		}
 	}
 } as const;
@@ -30,7 +33,8 @@ export type GameStorageKey = { [K in keyof GameStorageMap]: ValueOf<GameStorageM
 export type AchievementStorageKey = `achievement:${string}`;
 export type AchievementProgressStorageKey = `achievement-progress:${string}`;
 export type StorageKey = ArcadeStorageKey | GameStorageKey | AchievementStorageKey | AchievementProgressStorageKey;
-export type DebugGameId = keyof typeof STORAGE_KEYS.games;
+/** Games that have a per-game debug flag. */
+export type DebugGameId = { [K in keyof GameStorageMap]: "debug" extends keyof GameStorageMap[K] ? K : never }[keyof GameStorageMap];
 
 export const achievementStorageKey = (id: string): AchievementStorageKey => {
 	return `achievement:${id}`;
@@ -99,5 +103,5 @@ export const readBooleanStorage = (key: StorageKey): boolean => {
 };
 
 export const isDebugEnabled = (game: DebugGameId): boolean => {
-	return readBooleanStorage(STORAGE_KEYS.arcade.debug) || readBooleanStorage(STORAGE_KEYS.games[game].debug);
+	return readBooleanStorage(STORAGE_KEYS.arcade.debug) || readBooleanStorage((STORAGE_KEYS.games[game] as { debug: GameStorageKey }).debug);
 };

@@ -52,7 +52,8 @@
 		sudoku: "tone-violet",
 		snake: "tone-lime",
 		blackjack: "tone-orange",
-		minesweeper: "tone-cyan"
+		minesweeper: "tone-cyan",
+		dotsboxes: "tone-red"
 	};
 
 	const currentPath = $derived(normalizePathname(page.url.pathname));
