@@ -22,6 +22,9 @@ export const STORAGE_KEYS = {
 		},
 		dotsboxes: {
 			settings: "dotsboxes:settings"
+		},
+		battleship: {
+			settings: "battleship:settings"
 		}
 	}
 } as const;

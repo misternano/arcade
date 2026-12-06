@@ -53,7 +53,8 @@
 		snake: "tone-lime",
 		blackjack: "tone-orange",
 		minesweeper: "tone-cyan",
-		dotsboxes: "tone-red"
+		dotsboxes: "tone-red",
+		battleship: "tone-blue"
 	};
 
 	const currentPath = $derived(normalizePathname(page.url.pathname));
@@ -100,10 +101,7 @@
 			{/if}
 		</a>
 
-		{#if !collapsed}
-			<p class="font-pixel-label px-4 pt-4 pb-2 text-[0.5rem] text-faint">Select game</p>
-		{/if}
-		<nav class={cn("flex-1 overflow-y-auto", collapsed ? "px-2 pt-3" : "px-2")}>
+		<nav class="flex-1 overflow-y-auto px-2 pt-4 pb-3" aria-label="Games">
 			<NavBarGames {collapsed} />
 		</nav>
 
@@ -174,7 +172,6 @@
 
 		{#if open}
 			<div class="arc-panel animate-pop-in mt-3 flex flex-col gap-3 p-3">
-				<p class="font-pixel-label text-[0.5rem] text-faint">Select game</p>
 				<NavBarGames onnavigate={close} />
 				<div class="grid grid-cols-2 gap-2.5 border-t-2 border-line pt-3">
 					<a href="/achievements" class="arc-btn arc-btn-ghost tone-yellow" onclick={close}>

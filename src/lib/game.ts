@@ -1,6 +1,14 @@
 import { setLastGame } from "./lastGame"
 
-export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes"
+export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship"
+
+export type GameGroup = "solo" | "multiplayer"
+
+/** Sidebar sections, in display order. */
+export const GAME_GROUPS: ReadonlyArray<{ id: GameGroup; label: string }> = [
+	{ id: "solo", label: "Solo" },
+	{ id: "multiplayer", label: "Multiplayer" }
+]
 
 export type GameMeta = {
 	slug: GameId
@@ -9,6 +17,7 @@ export type GameMeta = {
 	tagline: string
 	/** Accent utility class from app.css (tone-*), used by the retro theme. */
 	tone: string
+	group: GameGroup
 }
 
 export const GAMES: GameMeta[] = [
@@ -17,42 +26,56 @@ export const GAMES: GameMeta[] = [
 		name: "Tic-Tac-Toe",
 		path: "/tictactoe",
 		tagline: "Quick online duels — read the board, steal the win.",
-		tone: "tone-pink"
+		tone: "tone-pink",
+		group: "multiplayer"
 	},
 	{
 		slug: "sudoku",
 		name: "Sudoku",
 		path: "/sudoku",
 		tagline: "Daily logic, clean interface, full keyboard support.",
-		tone: "tone-violet"
+		tone: "tone-violet",
+		group: "solo"
 	},
 	{
 		slug: "snake",
 		name: "Snake",
 		path: "/snake",
 		tagline: "Classic arcade survival. Chase the length, dodge yourself.",
-		tone: "tone-lime"
+		tone: "tone-lime",
+		group: "solo"
 	},
 	{
 		slug: "blackjack",
 		name: "Black Jack",
 		path: "/blackjack",
 		tagline: "Hit, stand, double — chase 21 without busting.",
-		tone: "tone-orange"
+		tone: "tone-orange",
+		group: "solo"
 	},
 	{
 		slug: "minesweeper",
 		name: "Minesweeper",
 		path: "/minesweeper",
 		tagline: "Clear the grid. Trust the numbers. Don't explode.",
-		tone: "tone-cyan"
+		tone: "tone-cyan",
+		group: "solo"
 	},
 	{
 		slug: "dotsboxes",
 		name: "Dots & Boxes",
 		path: "/dotsboxes",
 		tagline: "Draw lines, close boxes, steal the whole chain.",
-		tone: "tone-red"
+		tone: "tone-red",
+		group: "multiplayer"
+	},
+	{
+		slug: "battleship",
+		name: "Battleship",
+		path: "/battleship",
+		tagline: "Hide your fleet, call your shots, sink theirs first.",
+		tone: "tone-blue",
+		group: "multiplayer"
 	}
 ] as const
 

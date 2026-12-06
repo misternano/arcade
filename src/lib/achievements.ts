@@ -10,7 +10,8 @@ export type AchievementCategory =
 	| "snake"
 	| "blackjack"
 	| "minesweeper"
-	| "dotsboxes";
+	| "dotsboxes"
+	| "battleship";
 
 export type Achievement = Readonly<{
 	id: string;
@@ -381,11 +382,65 @@ export const ACHIEVEMENTS: Achievement[] = [
 		title: "Hot Seat",
 		description: "Finish a two-player Dots & Boxes game.",
 		category: "dotsboxes"
+	},
+	{
+		id: "win-battleship",
+		title: "Admiral",
+		description: "Sink the CPU's whole fleet.",
+		category: "battleship"
+	},
+	{
+		id: "battleship-first-blood",
+		title: "First Blood",
+		description: "Land your first Battleship hit.",
+		category: "battleship"
+	},
+	{
+		id: "battleship-hot-streak",
+		title: "Hot Streak",
+		description: "Land 3 hits in a row.",
+		category: "battleship"
+	},
+	{
+		id: "battleship-sharpshooter",
+		title: "Sharpshooter",
+		description: "Win with 60% accuracy or better.",
+		category: "battleship"
+	},
+	{
+		id: "battleship-untouchable",
+		title: "Untouchable",
+		description: "Beat the CPU without losing a ship.",
+		category: "battleship"
+	},
+	{
+		id: "battleship-last-ship",
+		title: "Last Ship Standing",
+		description: "Beat the CPU with only one ship afloat.",
+		category: "battleship"
+	},
+	{
+		id: "battleship-hard",
+		title: "Fleet Admiral",
+		description: "Beat the Hard CPU.",
+		category: "battleship"
+	},
+	{
+		id: "battleship-architect",
+		title: "Fleet Architect",
+		description: "Start a battle with a fleet you placed by hand.",
+		category: "battleship"
+	},
+	{
+		id: "battleship-pass-and-play",
+		title: "Pass & Play",
+		description: "Finish a two-player Battleship game.",
+		category: "battleship"
 	}
 ];
 
 const byId = new Map(ACHIEVEMENTS.map((achievement) => [achievement.id, achievement]));
-const gameCategories: AchievementCategory[] = ["tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes"];
+const gameCategories: AchievementCategory[] = ["tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes", "battleship"];
 
 export const readAchievement = (id: string): AchievementUnlock | null => {
 	return readJsonStorage<AchievementUnlock | null>(achievementStorageKey(id), null);

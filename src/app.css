@@ -28,6 +28,7 @@
 	--color-neon-orange: #ff8a3d;
 	--color-neon-violet: #a98bff;
 	--color-neon-red: #ff4d5e;
+	--color-neon-blue: #4f8dff;
 
 	--animate-blink: blink 1.1s steps(1, end) infinite;
 	--animate-flicker: flicker 4s linear infinite;
@@ -139,6 +140,7 @@
 @utility tone-orange { --tone: var(--color-neon-orange); }
 @utility tone-violet { --tone: var(--color-neon-violet); }
 @utility tone-red { --tone: var(--color-neon-red); }
+@utility tone-blue { --tone: var(--color-neon-blue); }
 
 /* Pixel display text: small caps-only labels, headings, numbers. */
 @utility font-pixel-label {

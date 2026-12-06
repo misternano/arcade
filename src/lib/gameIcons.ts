@@ -1,4 +1,4 @@
-import { Bomb, Grid2x2Check, Grip, LayoutGrid, Spade, Worm } from "@lucide/svelte";
+import { Anchor, Bomb, Grid2x2Check, Grip, LayoutGrid, Spade, Worm } from "@lucide/svelte";
 import type { GameId } from "./game.ts";
 
 export const GAME_ICONS: Record<GameId, typeof LayoutGrid> = {
@@ -7,5 +7,6 @@ export const GAME_ICONS: Record<GameId, typeof LayoutGrid> = {
 	snake: Worm,
 	blackjack: Spade,
 	minesweeper: Bomb,
-	dotsboxes: Grip
+	dotsboxes: Grip,
+	battleship: Anchor
 };
