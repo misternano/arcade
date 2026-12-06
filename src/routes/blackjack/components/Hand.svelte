@@ -2,8 +2,7 @@
 	import type { Card, HandValue } from "../lib/util"
 	import { handValue } from "../lib/util"
 	import CardView from "./Card.svelte"
-
-
+	import ChipStack from "./ChipStack.svelte"
 
 	interface Props {
 		title: string;
@@ -15,6 +14,11 @@
 		sparkle?: boolean;
 		value?: HandValue | null;
 		shownValue?: HandValue | null;
+		/** 0 for the player, 1 for the dealer: the opening deal alternates between them. */
+		seat?: number;
+		/** Chips on this hand's spot, if any. */
+		stake?: number;
+		stakeResult?: "won" | "lost" | "push" | null;
 	}
 
 	let {
@@ -26,7 +30,10 @@
 		shake = false,
 		sparkle = false,
 		value = null,
-		shownValue = null
+		shownValue = null,
+		seat = 0,
+		stake = 0,
+		stakeResult = null
 	}: Props = $props();
 
 	let computedValue = $derived(value ?? handValue(cards))
@@ -55,7 +62,7 @@
 		</div>
 	</div>
 
-	<div class="arc-well relative flex min-h-24 flex-wrap gap-2 p-2 sm:min-h-28">
+	<div class="arc-well relative flex min-h-24 flex-wrap gap-2 p-2 [perspective:900px] sm:min-h-28" class:pr-32={stake > 0}>
 		{#if sparkle}
 			<span class="spark s1"></span>
 			<span class="spark s2"></span>
@@ -63,8 +70,14 @@
 		{/if}
 
 		{#each cards as c, i (roundId + "-" + i)}
-			<CardView card={c} faceDown={hideHole && i === 1} roundId={roundId} />
+			<CardView card={c} faceDown={hideHole && i === 1} roundId={roundId} delay={i < 2 ? (i * 2 + seat) * 170 : 0} />
 		{/each}
+
+		{#if stake > 0}
+			<div class="absolute right-2 bottom-2">
+				<ChipStack amount={stake} result={stakeResult} />
+			</div>
+		{/if}
 	</div>
 </div>
 

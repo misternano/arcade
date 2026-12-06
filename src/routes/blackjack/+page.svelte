@@ -279,6 +279,21 @@
 		stopDebug?.();
 	});
 
+	// The chips on each hand's spot: the bet being lined up before a deal, the stake while playing, and the
+	// stake plus winnings once a round is won.
+	let stakeResult = $derived.by((): "won" | "lost" | "push" | null => {
+		const o = gs.outcome
+		if (!o) return null
+		if (o === "push") return "push"
+		return o.startsWith("player") || o === "dealer_bust" ? "won" : "lost"
+	})
+	const stakeOn = (i: number) => {
+		if (gs.round === "idle") return i === 0 ? bet : 0
+		const staked = bets[i] ?? 0
+		if (gs.round !== "done" || stakeResult !== "won") return staked
+		return staked + Math.floor(staked * (gs.outcome === "player_blackjack" ? 1.5 : 1))
+	}
+
 	const outcomeTone = (o: Outcome) =>
 		o === "push" ? "tone-violet" : o.startsWith("player") || o === "dealer_bust" ? "tone-lime" : "tone-red"
 </script>
@@ -389,7 +404,7 @@
 		{/if}
 
 		<div class="grid gap-5">
-			<Hand title="Dealer" cards={gs.dealer} hideHole={gs.round === "playing"} roundId={roundId} />
+			<Hand title="Dealer" cards={gs.dealer} hideHole={gs.round === "playing"} roundId={roundId} seat={1} />
 
 			{#each gs.playerHands as h, i (i)}
 				<Hand
@@ -399,6 +414,8 @@
 					active={gs.round === "playing" && i === gs.activeHand}
 					shake={$playerHandValues[i]?.busted ?? false}
 					sparkle={gs.round === "done" && gs.outcome === "player_blackjack" && i === 0}
+					stake={stakeOn(i)}
+					stakeResult={gs.round === "done" ? stakeResult : null}
 				/>
 			{/each}
 		</div>
