@@ -10,6 +10,7 @@ import { SIZE, shipById, type Placement } from "./game"
 import { buildFlames, buildSmoke, type Effect } from "./fire"
 import { buildShip, type ShipModel, type ShipStyle } from "./models"
 import { SCENE_MARGIN } from "./sceneFrame"
+import { createShotFx } from "./shotFx"
 
 /** Where something one unit above the water is drawn, relative to its footprint: cells right and up. */
 const LEAN_RIGHT = 0.32
@@ -19,6 +20,11 @@ const CAMERA_HEIGHT = 20
 /** `hits` are the ship's hit squares, counted from the bow; `peek` draws it see-through (the debug reveal). */
 export type ShipOnBoard = Readonly<{ p: Placement; sunk: boolean; hits?: ReadonlyArray<number>; peek?: boolean }>
 export type GhostShip = Readonly<{ p: Placement; ok: boolean }>
+/**
+ * The latest shot into this board, for the shell and its splash or explosion. `key` changes with every
+ * shot; `incoming` shells fly in from the top right (at your fleet), others from the bottom left.
+ */
+export type ShotOnBoard = Readonly<{ key: string; r: number; c: number; hit: boolean; sinks: boolean; incoming: boolean }>
 
 type Entry = {
 	key: string
@@ -28,6 +34,8 @@ type Entry = {
 	style: ShipStyle
 	/** Fires by hit square: flames on the deck (riding the roll) and smoke in the open air above. */
 	burns: Map<number, { flames: Effect; smoke: Effect }>
+	/** When this wreck started going down (null when it was already down when first shown). */
+	sinkAt: number | null
 }
 
 export function createShipScene(T: typeof THREE, el: HTMLElement) {
@@ -112,7 +120,7 @@ export function createShipScene(T: typeof THREE, el: HTMLElement) {
 		}
 		outer.add(model.water, model.body)
 		scene.add(outer)
-		return { key: keyOf(p, style), outer, model, phase: Math.random() * Math.PI * 2, style, burns: new Map() }
+		return { key: keyOf(p, style), outer, model, phase: Math.random() * Math.PI * 2, style, burns: new Map(), sinkAt: null }
 	}
 
 	const spot = new T.Vector3()
@@ -158,7 +166,12 @@ export function createShipScene(T: typeof THREE, el: HTMLElement) {
 		entry.model.dispose()
 	}
 
-	const apply = (list: ReadonlyArray<ShipOnBoard>, g: GhostShip | null) => {
+	const fx = createShotFx(T, scene)
+	const clock = () => performance.now() / 1000
+	let primed = false
+	let shotKey: string | null = null
+
+	const apply = (list: ReadonlyArray<ShipOnBoard>, g: GhostShip | null, shot: ShotOnBoard | null = null) => {
 		const wanted = new Map<string, [Placement, ShipStyle, ReadonlyArray<number>]>()
 		for (const s of list) {
 			const style: ShipStyle = s.sunk ? "sunk" : s.peek ? "ghost-ok" : "afloat"
@@ -176,9 +189,23 @@ export function createShipScene(T: typeof THREE, el: HTMLElement) {
 		}
 		for (const [key, [p, style, hits]] of wanted) {
 			let entry = entries.get(key)
-			if (!entry) entries.set(key, (entry = add(p, style)))
+			if (!entry) {
+				entry = add(p, style)
+				// A ship sunk while you watch goes under; one already sunk when the board appears is just there.
+				if (style === "sunk" && primed && !reduceMotion.matches) entry.sinkAt = clock()
+				entries.set(key, entry)
+			}
 			syncBurns(entry, hits)
 		}
+		if (shot && shot.key !== shotKey) {
+			if (primed && !reduceMotion.matches) {
+				const to = new T.Vector3(shot.c + 0.5, 0.05, shot.r + 0.5)
+				const from = shot.incoming ? new T.Vector3(SIZE + 0.4, 0.3, -0.6) : new T.Vector3(-0.3, 0.3, SIZE + 0.3)
+				fx.fire(from, to, shot.hit, shot.sinks, clock())
+			}
+			shotKey = shot.key
+		}
+		primed = true
 		dirty = true
 	}
 
@@ -190,13 +217,20 @@ export function createShipScene(T: typeof THREE, el: HTMLElement) {
 	 */
 	const sway = (time: number) => {
 		const still = reduceMotion.matches
-		for (const { model, phase, style, burns } of entries.values()) {
+		for (const { model, phase, style, burns, sinkAt } of entries.values()) {
 			const t = still ? 0 : time + phase
 			const body = model.body
 			if (style === "sunk") {
-				body.rotation.set(0.55 + Math.sin(t * 0.5) * 0.03, Math.sin(t * 0.3) * 0.02, -0.12 + Math.sin(t * 0.4) * 0.015)
-				body.position.set(0, -0.1 + Math.sin(t * 0.7) * 0.008, 0)
-				for (const m of model.masts) m.rotation.set(0.25, 0, 0)
+				// Going down: rolls over and dips under before settling as a listing wreck.
+				const k = sinkAt === null ? 1 : Math.min(1, (time - sinkAt) / 1.8)
+				const ease = 1 - Math.pow(1 - k, 3)
+				body.rotation.set(
+					(0.55 + Math.sin(t * 0.5) * 0.03) * ease,
+					Math.sin(t * 0.3) * 0.02,
+					(-0.12 + Math.sin(t * 0.4) * 0.015) * ease - Math.sin(k * Math.PI) * 0.12
+				)
+				body.position.set(0, -0.1 * ease - Math.sin(k * Math.PI) * 0.18 + Math.sin(t * 0.7) * 0.008, 0)
+				for (const m of model.masts) m.rotation.set(0.25 * ease, 0, 0)
 			} else {
 				body.rotation.x = roll(t)
 				body.rotation.z = Math.sin(t * 0.8 + 1) * 0.05
@@ -234,6 +268,7 @@ export function createShipScene(T: typeof THREE, el: HTMLElement) {
 		raf = requestAnimationFrame(frame)
 		if (reduceMotion.matches && !dirty) return
 		sway(now / 1000)
+		fx.update(now / 1000)
 		renderer.render(scene, camera)
 		dirty = false
 	}
@@ -242,6 +277,7 @@ export function createShipScene(T: typeof THREE, el: HTMLElement) {
 	const dispose = () => {
 		cancelAnimationFrame(raf)
 		observer.disconnect()
+		fx.dispose()
 		for (const entry of entries.values()) remove(entry)
 		entries.clear()
 		shadowPlane.geometry.dispose()

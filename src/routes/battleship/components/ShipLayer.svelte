@@ -1,21 +1,23 @@
 <script lang="ts" module>
-	export type { GhostShip, ShipOnBoard } from "../lib/shipScene"
+	export type { GhostShip, ShipOnBoard, ShotOnBoard } from "../lib/shipScene"
 </script>
 
 <script lang="ts">
-	import type { GhostShip, ShipOnBoard } from "../lib/shipScene"
+	import type { GhostShip, ShipOnBoard, ShotOnBoard } from "../lib/shipScene"
 	import { onMount, untrack } from "svelte"
 
 	interface Props {
 		ships: ReadonlyArray<ShipOnBoard>
 		ghost?: GhostShip | null
+		/** The latest shot into this board, for its shell and splash or explosion. */
+		shot?: ShotOnBoard | null
 		/** Called once three.js is running (true) or could not start (false). */
 		onReady?: (ok: boolean) => void
 	}
 
-	let { ships, ghost = null, onReady }: Props = $props()
+	let { ships, ghost = null, shot = null, onReady }: Props = $props()
 
-	type Apply = (ships: ReadonlyArray<ShipOnBoard>, ghost: GhostShip | null) => void
+	type Apply = (ships: ReadonlyArray<ShipOnBoard>, ghost: GhostShip | null, shot: ShotOnBoard | null) => void
 
 	let host = $state<HTMLDivElement>()
 	let sync = $state<Apply | null>(null)
@@ -23,8 +25,9 @@
 	$effect(() => {
 		const list = ships
 		const g = ghost
+		const s = shot
 		const apply = sync
-		if (apply) untrack(() => apply(list, g))
+		if (apply) untrack(() => apply(list, g, s))
 	})
 
 	onMount(() => {

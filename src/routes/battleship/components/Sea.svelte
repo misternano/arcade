@@ -2,7 +2,7 @@
 	import { ROWS, SIZE, coord } from "../lib/game"
 	import { SCENE_MARGIN } from "../lib/sceneFrame"
 	import type { CellLook } from "../lib/view"
-	import ShipLayer, { type GhostShip, type ShipOnBoard } from "./ShipLayer.svelte"
+	import ShipLayer, { type GhostShip, type ShipOnBoard, type ShotOnBoard } from "./ShipLayer.svelte"
 
 	interface Props {
 		label: string
@@ -16,9 +16,11 @@
 		ships?: ReadonlyArray<ShipOnBoard>
 		/** A see-through ship following the pointer while placing. */
 		ghost?: GhostShip | null
+		/** The latest shot into this sea, animated as a shell landing. */
+		shot?: ShotOnBoard | null
 	}
 
-	let { label, look, onCell, onHover, isDisabled, small = false, ships, ghost = null }: Props = $props()
+	let { label, look, onCell, onHover, isDisabled, small = false, ships, ghost = null, shot = null }: Props = $props()
 
 	/** True once the 3D layer is drawing; until then (or if WebGL is unavailable) ship cells stay shaded. */
 	let models = $state(false)
@@ -85,7 +87,7 @@
 		<!-- Over the 10 × 10 cells, reaching past the edges for leaning masts and smoke;
 			above the water and below the hit and miss marks. -->
 		<div class="pointer-events-none absolute z-10" style="grid-column: 2 / span 10; grid-row: 2 / span 10; inset: {layerInset};">
-			<ShipLayer {ships} {ghost} onReady={(ok) => (models = ok)} />
+			<ShipLayer {ships} {ghost} {shot} onReady={(ok) => (models = ok)} />
 		</div>
 	{/if}
 </div>

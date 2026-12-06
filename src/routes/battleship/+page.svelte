@@ -429,6 +429,18 @@
 			return [`${shipById(ship.id).name}`, `${coord(ship.r, ship.c)} ${ship.o === "h" ? "→" : "↓"} · ${hits}/${cells.length}`] as const
 		})
 
+	/** The latest shot into `sea`, for the board's shell animation; keyed by how many shots it has taken. */
+	const shotInto = (sea: Player) => {
+		if (!last || last.sea !== sea) return null
+		const s = seas[sea]
+		const hit = s.shots[last.r]?.[last.c] === "hit"
+		const ship = hit ? shipAt(s.fleet, last.r, last.c) : null
+		const count = s.shots.flat().filter((m) => m !== null).length
+		return { key: `${sea}:${count}`, r: last.r, c: last.c, hit, sinks: Boolean(ship && isSunk(s, ship)), incoming: sea === viewer }
+	}
+	const enemyShot = $derived(shotInto(target))
+	const ownShot = $derived(shotInto(viewer))
+
 	const targetLocked = (r: number, c: number) =>
 		phase !== "battle" || cpuTurn || awaitingPass || (online && (shooter !== you || !room.full)) || seas[target].shots[r][c] !== null
 
@@ -594,7 +606,7 @@
 						<p class="font-pixel-label mb-3 text-[0.5rem] text-neon-blue">
 							{settings.mode !== "local" ? "Enemy waters" : `${nameOf(target)}'s waters`}
 						</p>
-						<Sea label="Enemy waters" look={enemyLook} onCell={onTargetCell} isDisabled={targetLocked} ships={enemyShips} />
+						<Sea label="Enemy waters" look={enemyLook} onCell={onTargetCell} isDisabled={targetLocked} ships={enemyShips} shot={enemyShot} />
 
 						{#if phase === "over" && winner !== null}
 							{@const won = settings.mode === "local" || winner === viewer}
@@ -620,7 +632,7 @@
 						<p class="font-pixel-label text-[0.5rem] text-faint">
 							{settings.mode !== "local" ? "Your fleet" : `${nameOf(viewer)}'s fleet`}
 						</p>
-						<Sea label="Your fleet" look={ownLook} small ships={ownShips} />
+						<Sea label="Your fleet" look={ownLook} small ships={ownShips} shot={ownShot} />
 						{@render fleetStatus(seas[viewer], "Damage report", true)}
 						<div class="flex items-baseline justify-between gap-3 border-t-2 border-line/60 pt-2">
 							<span class="font-pixel-label text-[0.5rem] text-faint">Accuracy</span>
