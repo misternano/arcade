@@ -1,7 +1,7 @@
 <script lang="ts">
 	import "../app.css";
 	import { X, Menu, ChevronLeft, ChevronRight, House, CircleQuestionMark, Trophy } from "@lucide/svelte";
-	import { NavBarGames } from "./components";
+	import { Extrude, NavBarGames } from "./components";
 	import { page } from "$app/state";
 	import { normalizePathname, syncLastGameFromPath } from "#lib/game.ts";
 	import { afterNavigate } from "$app/navigation";
@@ -71,6 +71,42 @@
 	@media (min-width: 768px) {
 		.layout {
 			padding-left: calc(var(--sidebar-w) + 0.75rem);
+		}
+	}
+
+	/* The toast's trophy spins in as a solid piece, then keeps turning to catch the light. */
+	.trophySpin {
+		animation:
+			trophy-spin 1.6s cubic-bezier(0.25, 0.6, 0.3, 1) both,
+			trophy-sway 3.2s ease-in-out 1.6s infinite;
+	}
+
+	@keyframes trophy-spin {
+		from {
+			transform: rotateY(-720deg) scale(0.4);
+		}
+		to {
+			transform: rotateY(0) scale(1);
+		}
+	}
+
+	@keyframes trophy-sway {
+		0%,
+		100% {
+			transform: rotateY(0) rotateX(0);
+		}
+		25% {
+			transform: rotateY(35deg) rotateX(8deg);
+		}
+		75% {
+			transform: rotateY(-35deg) rotateX(-6deg);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.trophySpin {
+			animation: none;
+			transform: rotateY(-25deg);
 		}
 	}
 </style>
@@ -199,8 +235,10 @@
 		{#each $achievementToasts as toast (toast.id)}
 			<section class={cn("arc-panel animate-pop-in p-3", toastTone[toast.category])}>
 				<div class="flex items-start gap-3">
-					<div class="grid size-11 shrink-0 place-items-center border-2 border-black bg-neon-yellow text-ink shadow-[inset_-3px_-3px_0_rgb(0_0_0/0.3)]">
-						<Trophy size="20" strokeWidth={2.5} />
+					<div class="grid size-11 shrink-0 place-items-center border-2 border-black bg-neon-yellow text-ink shadow-[inset_-3px_-3px_0_rgb(0_0_0/0.3)] [perspective:160px]">
+						<span class="trophySpin block [transform-style:preserve-3d]">
+							<Extrude layers={5} step={0.9} shade="#7a5a00"><Trophy size="22" strokeWidth={2.75} class="block" /></Extrude>
+						</span>
 					</div>
 					<div class="min-w-0 flex-1">
 						<p class="font-pixel-label text-[0.5rem] text-(--tone)">Achievement unlocked!</p>

@@ -6,6 +6,7 @@
 	import { GAMES, type GameMeta } from "#lib/game.ts";
 	import { GAME_ICONS } from "#lib/gameIcons.ts";
 	import type { PageData } from "./$types"
+	import { Extrude } from "./components"
 
 	interface Props {
 		data: PageData;
@@ -43,6 +44,19 @@
 		dailyGame = computeDailyGame();
 	});
 
+	// The logo leans towards the pointer; with reduced motion it holds one angle that shows its depth.
+	let tilt = $state({ x: 10, y: -12 });
+	onMount(() => {
+		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		const onMove = (e: PointerEvent) => {
+			const x = e.clientX / window.innerWidth - 0.5;
+			const y = e.clientY / window.innerHeight - 0.5;
+			tilt = { x: 6 - y * 26, y: x * 38 };
+		};
+		window.addEventListener("pointermove", onMove);
+		return () => window.removeEventListener("pointermove", onMove);
+	});
+
 	const toneOf = (path: string) => GAMES.find((g) => g.path === path)?.tone ?? "tone-cyan";
 </script>
 
@@ -50,9 +64,30 @@
 	<div class="mx-auto max-w-5xl">
 		<section class="flex flex-col items-center text-center">
 			<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">★ me when i click bombs ★</p>
-			<h1 class="mt-7 flex flex-col items-center gap-3 sm:gap-4">
-				<span class="arc-title tone-yellow animate-flicker text-[2.4rem] sm:text-6xl md:text-7xl">BKCLB</span>
-				<span class="arc-title tone-pink text-xl tracking-[0.45em] sm:text-3xl md:text-4xl">Arcade</span>
+			<h1 class="logoStage mt-7" aria-label="BKCLB Arcade">
+				<span class="logoSway block [transform-style:preserve-3d]">
+					<span class="flex flex-col items-center gap-3 transition-transform duration-300 ease-out [transform-style:preserve-3d] sm:gap-4" style={`transform: rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`}>
+						<Extrude
+							class="arc-title tone-yellow text-[2.4rem] sm:text-6xl md:text-7xl"
+							faceClass="animate-flicker"
+							layers={12}
+							step={1.8}
+							shade="#8a6800"
+							faceShadow="0 0 18px color-mix(in srgb, var(--color-neon-yellow) 55%, transparent)"
+						>
+							BKCLB
+						</Extrude>
+						<Extrude
+							class="arc-title tone-pink text-xl tracking-[0.45em] sm:text-3xl md:text-4xl"
+							layers={6}
+							step={1.4}
+							shade="#8a1a55"
+							faceShadow="0 0 18px color-mix(in srgb, var(--color-neon-pink) 55%, transparent)"
+						>
+							Arcade
+						</Extrude>
+					</span>
+				</span>
 			</h1>
 			<p class="mt-7 max-w-xl text-xl leading-snug text-dim sm:text-2xl">
 				Minimal, fast arcade games with no ads, no tracking, and no distractions.
@@ -198,3 +233,30 @@
 <footer class="font-pixel-label pb-8 text-center text-[0.5rem] text-faint">
 	BKCLB Arcade · built for quiet, focused play · © {new Date().getFullYear()}
 </footer>
+
+<style>
+	.logoStage {
+		perspective: 900px;
+	}
+
+	/* A slow idle drift, on top of the pointer lean. */
+	.logoSway {
+		animation: logo-sway 7s ease-in-out infinite;
+	}
+
+	@keyframes logo-sway {
+		0%,
+		100% {
+			transform: rotateY(-8deg) rotateX(2deg);
+		}
+		50% {
+			transform: rotateY(8deg) rotateX(-2deg);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.logoSway {
+			animation: none;
+		}
+	}
+</style>
