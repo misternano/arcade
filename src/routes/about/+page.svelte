@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from "svelte";
-	import { ShieldQuestionMark } from "lucide-svelte";
-	import { unlockAchievement } from "$lib/achievements";
+	import { ShieldQuestionMark } from "@lucide/svelte";
+	import { unlockAchievement } from "#lib/achievements.ts";
 
 	const faqs: Array<{ q: string; a: string }> = [
 		{
@@ -38,8 +38,8 @@
 		}
 	];
 
-	let openedIndex: number | null = null;
-	let faqSectionEl: HTMLElement | null = null;
+	let openedIndex = $state<number | null>(null);
+	let faqSectionEl = $state<HTMLElement | null>(null);
 
 	const openFaqByQuestion = async (question: string) => {
 		const idx = faqs.findIndex((f) => f.q === question);
@@ -61,11 +61,11 @@
 
 		<p class="text-indigo-300 uppercase tracking-[0.25em] text-xs mb-3">About</p>
 		<h1
-			class="font-impact text-5xl sm:text-6xl tracking-wide bg-gradient-to-b from-white to-neutral-500 bg-clip-text text-transparent"
+			class="font-impact text-5xl sm:text-6xl tracking-wide bg-linear-to-b from-white to-neutral-500 bg-clip-text text-transparent"
 		>
 			BKCLB Arcade
 		</h1>
-		<p class="mt-4 text-neutral-400 text-sm sm:text-base leading-relaxed">
+		<p class="mt-4 text-neutral-400 text-sm sm:text-base leading-relaxed sm:leading-6">
 			BKCLB Arcade is a tiny arcade cabinet on the web: quick-loading games, clean UI, and nothing
 			competing for your attention.
 		</p>
@@ -80,7 +80,7 @@
 					<button
 						type="button"
 						class="mt-3 text-indigo-300 hover:text-indigo-200 text-xs uppercase tracking-[0.25em] transition-colors"
-						on:click={() => openFaqByQuestion("Do you track me or use ads?")}
+						onclick={() => openFaqByQuestion("Do you track me or use ads?")}
 					>
 						Read the FAQ →
 					</button>
@@ -99,7 +99,7 @@
 				<button
 					type="button"
 					class="text-neutral-600 hover:text-neutral-300 text-xs uppercase tracking-[0.25em] transition-colors"
-					on:click={() => openFaqByQuestion("Do you track me or use ads?")}
+					onclick={() => openFaqByQuestion("Do you track me or use ads?")}
 				>
 					Privacy
 				</button>
@@ -112,7 +112,8 @@
 					>
 						<summary
 							class="cursor-pointer select-none text-neutral-200"
-							on:click|preventDefault={() => {
+							onclick={(e) => {
+								e.preventDefault();
 								openedIndex = openedIndex === i ? null : i;
 								if (openedIndex !== null) unlockAchievement("open-faq");
 							}}

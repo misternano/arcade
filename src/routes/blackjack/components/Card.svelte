@@ -1,15 +1,19 @@
 <script lang="ts">
-	import { onMount, tick } from "svelte"
+	import { tick, untrack } from "svelte"
 	import { fly } from "svelte/transition"
 	import type { Card } from "../lib/util"
 	import { formatCard } from "../lib/util"
 
-	export let card: Card
-	export let faceDown = false
-	export let roundId = 0
+	interface Props {
+		card: Card;
+		faceDown?: boolean;
+		roundId?: number;
+	}
 
-	let revealed = false
-	let lastRoundId = roundId
+	let { card, faceDown = false, roundId = 0 }: Props = $props();
+
+	let revealed = $state(false)
+	let lastRoundId = untrack(() => roundId)
 	let revealToken = 0
 
 	async function revealSoon() {
@@ -20,19 +24,21 @@
 		revealed = true
 	}
 
-	$: if (roundId !== lastRoundId) {
-		lastRoundId = roundId
-		revealToken++
-		revealed = false
-		if (!faceDown) void revealSoon()
-	}
-
-	$: if (!faceDown && !revealed) {
-		void revealSoon()
-	}
-
-	onMount(() => {
-		if (!faceDown) void revealSoon()
+	// New round: hide and re-flip. Face-up and not yet revealed (including first mount): flip in.
+	$effect(() => {
+		const round = roundId
+		const down = faceDown
+		const shown = revealed
+		untrack(() => {
+			if (round !== lastRoundId) {
+				lastRoundId = round
+				revealToken++
+				revealed = false
+				if (!down) void revealSoon()
+				return
+			}
+			if (!down && !shown) void revealSoon()
+		})
 	})
 </script>
 
@@ -46,13 +52,13 @@
 		class:[transform:rotateY(180deg)]={revealed}
 	>
 		<div
-			class="absolute inset-0 rounded-lg border border-white/10 bg-white/10 backdrop-blur flex items-center justify-center [backface-visibility:hidden]"
+			class="absolute inset-0 rounded-lg border border-white/10 bg-white/10 backdrop-blur-sm flex items-center justify-center [backface-visibility:hidden]"
 		>
 			<div class="w-10 h-14 rounded-md bg-white/15"></div>
 		</div>
 
 		<div
-			class="absolute inset-0 rounded-lg border border-white/10 bg-white/5 backdrop-blur flex items-center justify-center font-semibold text-lg [transform:rotateY(180deg)] [backface-visibility:hidden]"
+			class="absolute inset-0 rounded-lg border border-white/10 bg-white/5 backdrop-blur-sm flex items-center justify-center font-semibold text-lg [transform:rotateY(180deg)] [backface-visibility:hidden]"
 		>
 			<span class="select-none">{formatCard(card)}</span>
 		</div>

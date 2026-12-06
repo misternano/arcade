@@ -1,14 +1,26 @@
 <script lang="ts">
 	import type { Cell } from "../lib/util";
 
-	export let cell: Cell;
-	export let status: "ready" | "playing" | "won" | "lost";
-	export let onReveal: () => void;
-	export let onFlag: () => void;
-	export let onChord: () => void;
 
-	export let onHover: (() => void) | undefined = undefined;
-	export let onLeave: (() => void) | undefined = undefined;
+	interface Props {
+		cell: Cell;
+		status: "ready" | "playing" | "won" | "lost";
+		onReveal: () => void;
+		onFlag: () => void;
+		onChord: () => void;
+		onHover?: (() => void) | undefined;
+		onLeave?: (() => void) | undefined;
+	}
+
+	let {
+		cell,
+		status,
+		onReveal,
+		onFlag,
+		onChord,
+		onHover = undefined,
+		onLeave = undefined
+	}: Props = $props();
 
 	const numberClass = (n: number) => {
 		switch (n) {
@@ -41,10 +53,10 @@
 <button
 	type="button"
 	aria-label={`Cell ${cell.row + 1}, ${cell.col + 1}`}
-	on:click={handleClick}
-	on:contextmenu={handleContextMenu}
-	on:mouseenter={() => onHover?.()}
-	on:mouseleave={() => onLeave?.()}
+	onclick={handleClick}
+	oncontextmenu={handleContextMenu}
+	onmouseenter={() => onHover?.()}
+	onmouseleave={() => onLeave?.()}
 	class={[
 		"select-none flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-md border border-white/10",
 		cell.revealed

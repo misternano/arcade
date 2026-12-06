@@ -1,5 +1,10 @@
-<script>
+<script lang="ts">
 	import "../../app.css";
+	interface Props {
+		children?: import('svelte').Snippet;
+	}
+
+	let { children }: Props = $props();
 </script>
 
 <svelte:head>
@@ -12,4 +17,4 @@
 	<meta property="og:description" content="Track your local BKCLB Arcade achievements." />
 </svelte:head>
 
-<slot />
+{@render children?.()}

@@ -1,18 +1,28 @@
 <script lang="ts">
 	import Square from "./Square.svelte"
-	export let score: number
-	export let highestScore: number
-	export let board: any
-	export let headX: number
-	export let headY: number
+	interface Props {
+		score: number;
+		highestScore: number;
+		board: Array<Array<"S" | "A" | null>>;
+		headX: number;
+		headY: number;
+	}
+
+	let {
+		score,
+		highestScore,
+		board,
+		headX,
+		headY
+	}: Props = $props();
 </script>
 
 <div>
 	<div class="flex justify-between">
-		<p class="font-medium bg-gradient-to-b from-emerald-500 to-emerald-800 bg-clip-text text-transparent text-md font-impact">
+		<p class="font-medium bg-linear-to-b from-emerald-500 to-emerald-800 bg-clip-text text-transparent text-md font-impact">
 			SCORE <span class="font-impact font-medium text-md text-center text-white">{score}</span>
 		</p>
-		<p class="font-medium bg-gradient-to-b from-emerald-500 to-emerald-800 bg-clip-text text-transparent text-md font-impact">
+		<p class="font-medium bg-linear-to-b from-emerald-500 to-emerald-800 bg-clip-text text-transparent text-md font-impact">
 			HI SCORE <span class="font-impact font-medium text-md text-center text-white">{highestScore}</span>
 		</p>
 	</div>

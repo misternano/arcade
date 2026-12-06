@@ -1,5 +1,5 @@
 import { derived, get, type Readable, writable } from "svelte/store";
-import { createMatrix, isInBounds, shuffleInPlace, type Coord } from "$lib/gameUtils";
+import { createMatrix, isInBounds, shuffleInPlace, type Coord } from "#lib/gameUtils.ts";
 
 export type GameStatus = "ready" | "playing" | "won" | "lost";
 
@@ -169,7 +169,7 @@ export function revealAt(state: GameState, row: number, col: number): GameState 
 	const startCell = state.grid[row][col];
 	if (startCell.flagged || startCell.revealed) return state;
 	
-	let nextState = state;
+	const nextState = state;
 	
 	// generation happens outside in the store; this function assumes grid is already generated if needed.
 	
@@ -320,21 +320,6 @@ export function createMinesweeperStore(): MinesweeperStore {
 				return { ...s, elapsedMs: Date.now() - s.startedAtMs };
 			});
 		}, 250);
-	};
-	
-	const beginPlaying = () => {
-		update((s) => {
-			if (s.status === "playing") return s;
-			const now = Date.now();
-			return {
-				...s,
-				status: "playing",
-				startedAtMs: s.startedAtMs ?? now,
-				elapsedMs: s.startedAtMs ? s.elapsedMs : 0,
-				lastActionAtMs: now
-			};
-		});
-		startTimerIfNeeded();
 	};
 	
 	const newGame = (difficultyKey: DifficultyKey = "beginner", custom?: { rows: number; cols: number; mines: number }) => {

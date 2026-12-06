@@ -1,5 +1,10 @@
-<script>
+<script lang="ts">
 	import "../../app.css";
+	interface Props {
+		children?: import('svelte').Snippet;
+	}
+
+	let { children }: Props = $props();
 </script>
 
 <svelte:head>
@@ -11,4 +16,4 @@
 	<meta property="og:description" content="Made with <3 in SvelteKit." />
 </svelte:head>
 
-<slot />
+{@render children?.()}

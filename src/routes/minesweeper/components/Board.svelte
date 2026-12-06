@@ -2,14 +2,26 @@
 	import type { Cell } from "../lib/util";
 	import CellButton from "./CellButton.svelte";
 
-	export let grid: Cell[][];
-	export let status: "ready" | "playing" | "won" | "lost";
-	export let onReveal: (r: number, c: number) => void;
-	export let onFlag: (r: number, c: number) => void;
-	export let onChord: (r: number, c: number) => void;
 
-	export let onHover: ((r: number, c: number) => void) | undefined = undefined;
-	export let onLeave: (() => void) | undefined = undefined;
+	interface Props {
+		grid: Cell[][];
+		status: "ready" | "playing" | "won" | "lost";
+		onReveal: (r: number, c: number) => void;
+		onFlag: (r: number, c: number) => void;
+		onChord: (r: number, c: number) => void;
+		onHover?: ((r: number, c: number) => void) | undefined;
+		onLeave?: (() => void) | undefined;
+	}
+
+	let {
+		grid,
+		status,
+		onReveal,
+		onFlag,
+		onChord,
+		onHover = undefined,
+		onLeave = undefined
+	}: Props = $props();
 </script>
 
 <div class="overflow-auto max-w-full">

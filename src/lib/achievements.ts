@@ -1,4 +1,4 @@
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import { writable } from "svelte/store";
 import { GAMES, type GameId } from "./game";
 import { achievementProgressStorageKey, achievementStorageKey, readJsonStorage, readStorage, writeJsonStorage } from "./storage";

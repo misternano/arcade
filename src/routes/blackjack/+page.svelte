@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { onDestroy, onMount } from "svelte"
+	import { onDestroy, onMount, untrack } from "svelte"
 	import { get } from "svelte/store"
 	import { Hand, Chip } from "./components"
 	import { createBlackjackStore, handValue, outcomeMessage, isTenValue, type GameRules, type GameState } from "./lib/util"
-	import { HandCoins, Spade } from "lucide-svelte"
-	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "$lib/storage";
-	import { watchDebugFlag, type StopWatchingDebug } from "$lib/debug";
-	import { incrementAchievementProgress, markAchievementProgress, readAchievementProgress, unlockAchievement, unlockBlackjackChipAchievements } from "$lib/achievements";
+	import { HandCoins, Spade } from "@lucide/svelte"
+	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "#lib/storage.ts";
+	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
+	import { incrementAchievementProgress, markAchievementProgress, readAchievementProgress, unlockAchievement, unlockBlackjackChipAchievements } from "#lib/achievements.ts";
 
 	onMount(() => {
 		stopDebug = watchDebugFlag("blackjack", (next) => {
@@ -32,7 +32,7 @@
 		avoidInitialBlackjacks: true
 	})
 
-	const state = bj.state
+	const stateStore = bj.state
 	const rulesStore = bj.rules
 	const playerHandValues = bj.playerHandValues
 	const CHIP_REFILL = 1000
@@ -45,26 +45,25 @@
 		return true
 	}
 
-	let rules: GameRules = get(rulesStore)
+	let rules = $state<GameRules>(get(rulesStore))
 
-	let chips = 1000
-	let bet = 10
-	let bets: number[] = []
-	let settled = false
+	let chips = $state(1000)
+	let bet = $state(10)
+	let bets = $state<number[]>([])
+	let settled = $state(false)
 
-	let gs: GameState = get(state)
-	let roundId = 0
+	let gs = $state<GameState>(get(stateStore))
+	let roundId = $state(0)
 
-	let lastPayout = 0
-	let payoutKey = 0
+	let lastPayout = $state(0)
 
-	let chipShimmerId = 0
-	let betShimmerId = 0
-	let chipDeltaTextId = 0
-	let lastChipDelta = 0
-	let blackjackWinStreak = 0
-	let doubledThisRound = false
-	let stoodOn17ThisRound = false
+	let chipShimmerId = $state(0)
+	let betShimmerId = $state(0)
+	let chipDeltaTextId = $state(0)
+	let lastChipDelta = $state(0)
+	let blackjackWinStreak = $state(0)
+	let doubledThisRound = $state(false)
+	let stoodOn17ThisRound = $state(false)
 
 	const saveChips = (n: number) => {
 		chips = n
@@ -96,7 +95,7 @@
 
 	let prevRound: GameState["round"] | null = null
 
-	const unsubState = state.subscribe((s) => {
+	const unsubState = stateStore.subscribe((s) => {
 		gs = s
 		if (prevRound !== "dealer" && s.round === "dealer") void runDealer()
 		prevRound = s.round
@@ -112,24 +111,24 @@
 		unsubRules()
 	})
 
-	$: canDeal = gs.round === "idle" || gs.round === "done"
-	$: canPlay = gs.round === "playing"
-	$: cur = gs.playerHands[gs.activeHand] ?? []
-	$: totalBet = bets.reduce((a, b) => a + b, 0)
-	$: add = bets[gs.activeHand] ?? 0
+	let canDeal = $derived(gs.round === "idle" || gs.round === "done")
+	let canPlay = $derived(gs.round === "playing")
+	let cur = $derived(gs.playerHands[gs.activeHand] ?? [])
+	let totalBet = $derived(bets.reduce((a, b) => a + b, 0))
+	let add = $derived(bets[gs.activeHand] ?? 0)
 
-	$: canHit = canPlay && !gs.doubled[gs.activeHand]
-	$: canStand = canPlay
+	let canHit = $derived(canPlay && !gs.doubled[gs.activeHand])
+	let canStand = $derived(canPlay)
 
-	$: canDouble =
-		canPlay &&
+	let canDouble =
+		$derived(canPlay &&
 		!gs.doubled[gs.activeHand] &&
 		cur.length === 2 &&
 		add > 0 &&
-		chips >= add
+		chips >= add)
 
-	$: canSplit =
-		canPlay &&
+	let canSplit =
+		$derived(canPlay &&
 		cur.length === 2 &&
 		((cur[0]?.rank === cur[1]?.rank) ||
 			(rules.allowTenValueSplit &&
@@ -138,7 +137,7 @@
 				isTenValue(cur[0].rank) &&
 				isTenValue(cur[1].rank))) &&
 		totalBet + add <= MAX_TOTAL_BET &&
-		chips >= add
+		chips >= add)
 
 	const startRound = () => {
 		if (!canDeal) return
@@ -206,24 +205,33 @@
 		bj.dispatch({ type: "doubleDown" })
 	}
 
-	$: if (gs.round === "done" && !settled && totalBet > 0) {
+	// Settle exactly once when a round finishes; everything else read here is untracked.
+	$effect.pre(() => {
+		const done = gs.round === "done"
+		const outcome = gs.outcome
+		const isSettled = settled
+		const staked = totalBet
+		if (!done || isSettled || staked <= 0) return
+		untrack(() => settleRound(outcome))
+	})
+
+	const settleRound = (outcome: GameState["outcome"]) => {
 		let payout = 0
-		if (gs.outcome === "push") payout = totalBet
-		else if (gs.outcome === "player_blackjack") payout = Math.floor(totalBet * 2.5)
-		else if (gs.outcome === "player_win" || gs.outcome === "dealer_bust") payout = totalBet * 2
+		if (outcome === "push") payout = totalBet
+		else if (outcome === "player_blackjack") payout = Math.floor(totalBet * 2.5)
+		else if (outcome === "player_win" || outcome === "dealer_bust") payout = totalBet * 2
 
 		lastPayout = payout - totalBet
 		lastChipDelta = lastPayout
-		payoutKey++
 
 		shimmerChips()
 		shimmerBet()
 
 		const nextChips = chips + payout
-		if (gs.outcome === "player_blackjack") unlockAchievement("blackjack-natural")
-		if (gs.outcome === "push") unlockAchievement("blackjack-push-it")
-		if (gs.outcome === "dealer_bust") incrementAchievementProgress("blackjack-dealer-busts", 5, "blackjack-dealer-problem")
-		if (gs.outcome === "player_blackjack" || gs.outcome === "player_win" || gs.outcome === "dealer_bust") {
+		if (outcome === "player_blackjack") unlockAchievement("blackjack-natural")
+		if (outcome === "push") unlockAchievement("blackjack-push-it")
+		if (outcome === "dealer_bust") incrementAchievementProgress("blackjack-dealer-busts", 5, "blackjack-dealer-problem")
+		if (outcome === "player_blackjack" || outcome === "player_win" || outcome === "dealer_bust") {
 			unlockAchievement("win-blackjack")
 			blackjackWinStreak++
 			if (blackjackWinStreak >= 3) unlockAchievement("blackjack-bust-proof")
@@ -236,7 +244,7 @@
 		settled = true
 	}
 
-	$: maxBet = Math.min(MAX_TOTAL_BET, chips)
+	let maxBet = $derived(Math.min(MAX_TOTAL_BET, chips))
 
 	const setBetSafe = (n: number) => {
 		const next = clamp(Math.floor(n || 0), 1, Math.max(1, maxBet))
@@ -251,20 +259,20 @@
 		setBetSafe(bet)
 	}
 
-	$: reqRoundPlaying = canPlay
-	$: reqTwoCards = cur.length === 2
-	$: reqPair =
-		reqTwoCards &&
+	let reqRoundPlaying = $derived(canPlay)
+	let reqTwoCards = $derived(cur.length === 2)
+	let reqPair =
+		$derived(reqTwoCards &&
 		(cur[0]?.rank === cur[1]?.rank ||
 			(rules.allowTenValueSplit &&
 				cur[0] && cur[1] &&
 					isTenValue(cur[0].rank) &&
-					isTenValue(cur[1].rank)))
-	$: reqBetCap = totalBet + add <= MAX_TOTAL_BET
-	$: reqChips = chips >= add
+					isTenValue(cur[1].rank))))
+	let reqBetCap = $derived(totalBet + add <= MAX_TOTAL_BET)
+	let reqChips = $derived(chips >= add)
 
 	// Handling debug menu
-	let debug = false
+	let debug = $state(false)
 	let stopDebug: StopWatchingDebug | null = null
 
 	onDestroy(() => {
@@ -290,7 +298,7 @@
 		<br />
 		<button
 			class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-			on:click={doReset}
+			onclick={doReset}
 		>
 			Reset
 		</button>
@@ -299,11 +307,11 @@
 
 <header class="relative mt-32 md:mt-0">
 	<h1 class="flex flex-row gap-1 items-center w-fit mx-auto font-impact font-medium text-4xl text-center my-16">
-		<span class="bg-gradient-to-tr from-amber-600 to-yellow-500 bg-clip-text text-transparent">Black</span> <Spade size={20} class="fill-red-800 stroke-red-500" /> <span class="bg-gradient-to-tl from-amber-600 to-yellow-500 bg-clip-text text-transparent">Jack</span>
+		<span class="bg-linear-to-tr from-amber-600 to-yellow-500 bg-clip-text text-transparent">Black</span> <Spade size={20} class="fill-red-800 stroke-red-500" /> <span class="bg-linear-to-tl from-amber-600 to-yellow-500 bg-clip-text text-transparent">Jack</span>
 	</h1>
 	{#if gs.outcome}
 		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium">
-			<h2 class="text-9xl uppercase font-impact bg-gradient-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent">
+			<h2 class="text-9xl uppercase font-impact bg-linear-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent">
 				{outcomeMessage(gs.outcome)}
 			</h2>
 		</div>
@@ -349,11 +357,11 @@
 
 		{#if canDeal}
 			<div class="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
-				<div class="grid grid-cols-[auto,1fr,auto] gap-3 items-center">
+				<div class="grid grid-cols-[auto_1fr_auto] gap-3 items-center">
 					<div class="inline-flex rounded-lg overflow-hidden border border-white/10 bg-white/5">
 						<button
 							class="px-3 py-2 text-sm text-rose-400/90 hover:bg-white/10 active:scale-[0.98] transition disabled:opacity-50"
-							on:click={() => bumpBet(-5)}
+							onclick={() => bumpBet(-5)}
 							disabled={!canDeal}
 							aria-label="Decrease bet by 5"
 						>
@@ -362,7 +370,7 @@
 						<div class="w-px bg-white/10"></div>
 						<button
 							class="px-3 py-2 text-sm text-rose-400/90 hover:bg-white/10 active:scale-[0.98] transition disabled:opacity-50"
-							on:click={() => bumpBet(-1)}
+							onclick={() => bumpBet(-1)}
 							disabled={!canDeal}
 							aria-label="Decrease bet by 1"
 						>
@@ -379,8 +387,8 @@
 								max={maxBet}
 								step="1"
 								bind:value={bet}
-								on:blur={onBetBlur}
-								class="w-full rounded-lg bg-white/10 border border-white/10 px-3 py-2 text-white/90 outline-none focus:border-white/20 focus:bg-white/15"
+								onblur={onBetBlur}
+								class="w-full rounded-lg bg-white/10 border border-white/10 px-3 py-2 text-white/90 outline-hidden focus:border-white/20 focus:bg-white/15"
 								disabled={!canDeal}
 								aria-label="Bet amount"
 							/>
@@ -392,7 +400,7 @@
 						<div class="inline-flex rounded-lg overflow-hidden border border-white/10 bg-white/5">
 							<button
 								class="px-3 py-2 text-sm text-emerald-400/90 hover:bg-white/10 active:scale-[0.98] transition disabled:opacity-50"
-								on:click={() => bumpBet(1)}
+								onclick={() => bumpBet(1)}
 								disabled={!canDeal}
 								aria-label="Increase bet by 1"
 							>
@@ -401,7 +409,7 @@
 							<div class="w-px bg-white/10"></div>
 							<button
 								class="px-3 py-2 text-sm text-emerald-400/90 hover:bg-white/10 active:scale-[0.98] transition disabled:opacity-50"
-								on:click={() => bumpBet(5)}
+								onclick={() => bumpBet(5)}
 								disabled={!canDeal}
 								aria-label="Increase bet by 5"
 							>
@@ -412,7 +420,7 @@
 
 					<button
 						class="px-5 py-2 rounded-lg text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-50"
-						on:click={startRound}
+						onclick={startRound}
 						disabled={!canDeal}
 					>
 						Deal
@@ -423,21 +431,21 @@
 					<div class="flex flex-wrap gap-2">
 						<button
 							class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 active:scale-95 transition text-sm text-white/85 disabled:opacity-50"
-							on:click={() => setBetSafe(1)}
+							onclick={() => setBetSafe(1)}
 							disabled={!canDeal}
 						>
 							Min
 						</button>
 						<button
 							class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 active:scale-95 transition text-sm text-white/85 disabled:opacity-50"
-							on:click={() => setBetSafe(Math.floor(maxBet / 2))}
+							onclick={() => setBetSafe(Math.floor(maxBet / 2))}
 							disabled={!canDeal}
 						>
 							Half
 						</button>
 						<button
 							class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 active:scale-95 transition text-sm text-white/85 disabled:opacity-50"
-							on:click={() => setBetSafe(maxBet)}
+							onclick={() => setBetSafe(maxBet)}
 							disabled={!canDeal}
 						>
 							Max
@@ -474,7 +482,7 @@
 		<div class="flex flex-wrap gap-2">
 			<button
 				class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-				on:click={doHit}
+				onclick={doHit}
 				disabled={!canHit}
 			>
 				Hit
@@ -482,7 +490,7 @@
 
 			<button
 				class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-				on:click={doStand}
+				onclick={doStand}
 				disabled={!canStand}
 			>
 				Stand
@@ -490,7 +498,7 @@
 
 			<button
 				class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-				on:click={doDouble}
+				onclick={doDouble}
 				disabled={!canDouble}
 			>
 				Double
@@ -499,7 +507,7 @@
 			{#if canSplit}
 				<button
 					class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-					on:click={doSplit}
+					onclick={doSplit}
 				>
 					Split
 				</button>

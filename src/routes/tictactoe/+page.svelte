@@ -13,10 +13,10 @@
 		type ServerEvent
 	} from "./lib/protocol"
 	import { Icon } from "./components"
-	import { onDestroy, onMount, tick } from "svelte"
-	import { ArrowBigRight, ChevronDown, LoaderCircle } from "lucide-svelte"
-	import { browser } from "$app/environment"
-	import { incrementAchievementProgress, unlockAchievement } from "$lib/achievements"
+	import { onDestroy, onMount, tick, untrack } from "svelte"
+	import { ArrowBigRight, ChevronDown, LoaderCircle } from "@lucide/svelte"
+	import { browser } from "$app/env"
+	import { incrementAchievementProgress, unlockAchievement } from "#lib/achievements.ts"
 
 	const WS_CONNECTING = 0
 	const WS_OPEN = 1
@@ -26,8 +26,8 @@
 		console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem");
 	})
 
-	let boardEl: HTMLElement
-	let statusEl: HTMLElement | undefined
+	let boardEl = $state<HTMLElement | undefined>()
+	let statusEl = $state<HTMLElement | undefined>()
 
 	const focusNextAvailableTile = () => {
 		const nextTile = boardEl?.querySelector?.(
@@ -51,20 +51,16 @@
 		}
 	}
 
-	let board: Move[][] = emptyBoard()
+	let board = $state<Move[][]>(emptyBoard())
 	// The arcade worker always opens a fresh round with X.
-	let turn: Move = Move.X
-	let state: State = State.Playing
+	let turn = $state<Move>(Move.X)
 	let pendingFocus = false
 
-	let awaitingStateAfterReset = false
+	let awaitingStateAfterReset = $state(false)
 	let opponentThreatSeen = false
 	let cornerOpeningThisRound = false
 	let finishedBoardKey = ""
 
-	$: evaluation = safeEvaluate(board)
-	$: winner = evaluation.winner ?? undefined
-	$: state = evaluation.state
 
 	const resetRoundTracking = () => {
 		opponentThreatSeen = false
@@ -90,16 +86,8 @@
 		}
 	}
 
-	$: recordRoundResult(state, evaluation.winner, board, youAre)
 
-	let winningKeySet = new Set<string>()
-	let winIndexByKey = new Map<string, number>()
 
-	$: {
-		const keys = evaluation.winningCells.map(([r, c]) => `${r}:${c}`)
-		winningKeySet = new Set(keys)
-		winIndexByKey = new Map(keys.map((k, i) => [k, i]))
-	}
 
 	const isWinningCell = (r: number, c: number) => winningKeySet.has(`${r}:${c}`)
 	const winDelayMs = (r: number, c: number) => (winIndexByKey.get(`${r}:${c}`) ?? 0) * 90
@@ -156,8 +144,8 @@
 	}
 
 	type Point = { x: number; y: number }
-	let showWinLine = false
-	let winLine = { x1: 0, y1: 0, x2: 0, y2: 0 }
+	let showWinLine = $state(false)
+	let winLine = $state({ x1: 0, y1: 0, x2: 0, y2: 0 })
 	let winLineNonce = 0
 
 	const cellCenter = (r: number, c: number): Point => {
@@ -172,7 +160,7 @@
 	const computeWinLine = async () => {
 		const nonce = ++winLineNonce
 
-		if (!boardEl || state !== State.Won || evaluation.winningCells.length !== 3) {
+		if (!boardEl || gameState !== State.Won || evaluation.winningCells.length !== 3) {
 			showWinLine = false
 			return
 		}
@@ -188,25 +176,24 @@
 		showWinLine = true
 	}
 
-	$: computeWinLine()
 
 	const onResize = () => {
 		void computeWinLine()
 	}
 
-	let players: Player[] = []
-	let ws: WebSocket | null = null
+	let players = $state<Player[]>([])
+	let ws = $state<WebSocket | null>(null)
 
-	let userName = ""
+	let userName = $state("")
 	const rnd3 = () => String(Math.floor(100 + Math.random() * 900))
 	const newUserName = () => `User #${rnd3()}`
 
-	let roomCode = ""
-	let joinCode = ""
-	let youAre: "X" | "O" | undefined
+	let roomCode = $state("")
+	let joinCode = $state("")
+	let youAre = $state<"X" | "O" | undefined>()
 	let youId: string | undefined
-	let error = ""
-	let connected = false
+	let error = $state("")
+	let connected = $state(false)
 
 	const generateRoomCode = (len = ROOM_CODE_LENGTH) => {
 		const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ123456789"
@@ -217,14 +204,13 @@
 		return out
 	}
 
-	$: opponentPresent = players.length >= MAX_PLAYERS
 
 	// ----------------------------
 	// Cursor tracking (opponent)
 	// ----------------------------
 	const CURSOR_STALE_MS = 1500
 
-	let opponentCursor: CursorEvent | null = null
+	let opponentCursor = $state<CursorEvent | null>(null)
 	let staleTimer: ReturnType<typeof setTimeout> | null = null
 
 	const setOpponentCursor = (m: CursorEvent) => {
@@ -240,10 +226,6 @@
 		if (!id || opponentCursor.id === id) opponentCursor = null
 	}
 
-	// Drop the ghost cursor as soon as its owner is no longer in the room.
-	$: if (opponentCursor && players.length && !players.some((p) => !p.id || p.id === opponentCursor?.id)) {
-		opponentCursor = null
-	}
 
 	const canSendCursor = () =>
 		Boolean(
@@ -252,7 +234,7 @@
 			roomCode &&
 			youAre &&
 			opponentPresent &&
-			state === State.Playing &&
+			gameState === State.Playing &&
 			!awaitingStateAfterReset
 		)
 
@@ -490,14 +472,6 @@
 		} catch {}
 	}
 
-	$: yourTurn = Boolean(
-		roomCode &&
-		youAre &&
-		opponentPresent &&
-		!awaitingStateAfterReset &&
-		state === State.Playing &&
-		((turn === Move.X && youAre === "X") || (turn === Move.O && youAre === "O"))
-	)
 
 	const sendMove = (r: number, c: number) => {
 		if (!roomCode) return
@@ -530,8 +504,6 @@
 		joinCode = normalizeRoomCode((e.currentTarget as HTMLInputElement).value)
 	}
 
-	$: me = youAre ? players.find((p) => p.mark === youAre)?.name ?? userName : userName
-	$: opponent = youAre ? players.find((p) => p.mark !== youAre)?.name : undefined
 
 	onDestroy(() => {
 		if (!browser) return
@@ -546,22 +518,64 @@
 
 		closeSocket()
 	})
+	const evaluation = $derived(safeEvaluate(board))
+	const winner = $derived(evaluation.winner ?? undefined)
+	const gameState: State = $derived(evaluation.state)
+
+	const winningKeys = $derived(evaluation.winningCells.map(([r, c]) => `${r}:${c}`))
+	const winningKeySet = $derived(new Set(winningKeys))
+	const winIndexByKey = $derived(new Map(winningKeys.map((k, i) => [k, i])))
+
+	$effect.pre(() => {
+		const s = gameState
+		const w = evaluation.winner
+		const b = board
+		const me = youAre
+		untrack(() => recordRoundResult(s, w, b, me))
+	})
+
+	$effect(() => {
+		// Re-measure whenever the result or the board element changes.
+		void gameState
+		void evaluation
+		void boardEl
+		untrack(() => void computeWinLine())
+	})
+
+	const opponentPresent = $derived(players.length >= MAX_PLAYERS)
+
+	// Drop the ghost cursor as soon as its owner is no longer in the room.
+	$effect(() => {
+		if (opponentCursor && players.length && !players.some((p) => !p.id || p.id === opponentCursor?.id)) {
+			opponentCursor = null
+		}
+	})
+	let yourTurn = $derived(Boolean(
+		roomCode &&
+		youAre &&
+		opponentPresent &&
+		!awaitingStateAfterReset &&
+		gameState === State.Playing &&
+		((turn === Move.X && youAre === "X") || (turn === Move.O && youAre === "O"))
+	))
+	let me = $derived(youAre ? players.find((p) => p.mark === youAre)?.name ?? userName : userName)
+	let opponent = $derived(youAre ? players.find((p) => p.mark !== youAre)?.name : undefined)
 </script>
 
 
 <header class="relative mt-32 md:mt-0">
 	<h1 class="flex flex-row gap-1 w-fit mx-auto font-impact font-medium text-4xl text-center my-16">
-		<span class="-rotate-3 bg-gradient-to-b from-rose-300 to-rose-400 bg-clip-text text-transparent">Tic</span>-<span class="rotate-1 bg-gradient-to-b from-emerald-300 to-emerald-400 bg-clip-text text-transparent">Tac</span>-<span class="-rotate-2 bg-gradient-to-b from-sky-300 to-sky-400 bg-clip-text text-transparent">Toe</span>
+		<span class="-rotate-3 bg-linear-to-b from-rose-300 to-rose-400 bg-clip-text text-transparent">Tic</span>-<span class="rotate-1 bg-linear-to-b from-emerald-300 to-emerald-400 bg-clip-text text-transparent">Tac</span>-<span class="-rotate-2 bg-linear-to-b from-sky-300 to-sky-400 bg-clip-text text-transparent">Toe</span>
 	</h1>
 
-	{#if state === State.Won}
-		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium bg-gradient-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent">
+	{#if gameState === State.Won}
+		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium bg-linear-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent">
 			<h2 class="text-9xl font-impact">{winner} WON</h2>
 		</div>
 	{/if}
 
-	{#if state === State.Draw}
-		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium bg-gradient-to-b from-neutral-500/75 to-neutral-900 bg-clip-text text-transparent">
+	{#if gameState === State.Draw}
+		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium bg-linear-to-b from-neutral-500/75 to-neutral-900 bg-clip-text text-transparent">
 			<h2 class="text-9xl font-impact">DRAW</h2>
 		</div>
 	{/if}
@@ -569,7 +583,7 @@
 
 <div class="grid lg:grid-cols-3">
 	<div class="hidden lg:block justify-self-center my-auto relative">
-		{#if state === State.Won}
+		{#if gameState === State.Won}
 			{#if winner === Move.X}
 				<svg xmlns="http://www.w3.org/2000/svg" class="z-10 crown stroke-amber-500 absolute -top-6 left-2 -rotate-12" width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14" />
@@ -584,13 +598,13 @@
 			{/if}
 		{/if}
 
-		{#if state === State.Draw}
+		{#if gameState === State.Draw}
 			<svg xmlns="http://www.w3.org/2000/svg" class="loser" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 				<path d="M18 6 6 18" /><path d="m6 6 12 12" />
 			</svg>
 		{/if}
 
-		{#if state === State.Playing}
+		{#if gameState === State.Playing}
 			{#if turn === Move.X}
 				<div class="absolute right-0 rotate-45"><ChevronDown size="50" class="animate-bounce" /></div>
 				<svg xmlns="http://www.w3.org/2000/svg" class="turn" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -607,8 +621,9 @@
 	<div
 		class="relative w-fit mx-auto grid grid-cols-3 grid-rows-3 gap-0.5 bg-[#171717] border border-white rounded-xl overflow-hidden"
 		bind:this={boardEl}
-		on:pointermove={onBoardPointerMove}
-		on:pointerleave={onBoardPointerLeave}
+		role="presentation"
+		onpointermove={onBoardPointerMove}
+		onpointerleave={onBoardPointerLeave}
 	>
 		{#each board as row, r}
 			{#each row as col, c}
@@ -616,18 +631,18 @@
 					data-rc={`${r}:${c}`}
 					style={`--win-delay:${winDelayMs(r, c)}ms;`}
 					class={`tile relative h-[100px] p-2 flex justify-center items-center aspect-square transition
-						${state === State.Won && isWinningCell(r, c) ? "bg-amber-200/70 win-tile" : state === State.Won ? "bg-neutral-400/60 dim-tile" : "bg-neutral-400"}`}
+						${gameState === State.Won && isWinningCell(r, c) ? "bg-amber-200/70 win-tile" : gameState === State.Won ? "bg-neutral-400/60 dim-tile" : "bg-neutral-400"}`}
 				>
-					{#if state === State.Won && isWinningCell(r, c)}
-						<div class="absolute inset-1 rounded-md ring-4 ring-amber-400 shadow-lg shadow-amber-400/30 pointer-events-none win-ring" />
+					{#if gameState === State.Won && isWinningCell(r, c)}
+						<div class="absolute inset-1 rounded-md ring-4 ring-amber-400 shadow-lg shadow-amber-400/30 pointer-events-none win-ring"></div>
 					{/if}
 
 					{#if col !== Move.Empty}
 						<Icon move={col} />
-					{:else if state === State.Playing}
+					{:else if gameState === State.Playing}
 						<button
 							type="button"
-							on:click={() => sendMove(r, c)}
+							onclick={() => sendMove(r, c)}
 							disabled={Boolean(roomCode && youAre && !yourTurn)}
 							aria-disabled={Boolean(roomCode && youAre && !yourTurn)}
 							class={`h-full w-full rounded-md hover:bg-slate-500/50 focus-visible:bg-slate-500/50 hover:shadow-lg focus-visible:shadow-lg hover:border focus-visible:border focus-visible:ring-0 border-slate-800/50 animate-pulse
@@ -652,10 +667,10 @@
 					class="absolute flex items-center gap-2"
 					style={`left:${opponentCursor.x * 100}%; top:${opponentCursor.y * 100}%; transform:translate(0,-50%);`}
 				>
-					<div class={`h-2.5 w-2.5 rounded-full shadow ${cursorDotClass(opponentCursor.mark)}`} />
+					<div class={`h-2.5 w-2.5 rounded-full shadow-sm ${cursorDotClass(opponentCursor.mark)}`}></div>
 					<div class="flex items-center gap-1 px-2 py-1 rounded-md bg-neutral-800/50 text-white text-xs whitespace-nowrap">
 						<span
-							class={`inline-flex items-center justify-center h-4 min-w-4 px-1 rounded text-[10px] font-bold ring-1 ${cursorBadgeClass(opponentCursor.mark)}`}
+							class={`inline-flex items-center justify-center h-4 min-w-4 px-1 rounded-sm text-[10px] font-bold ring-1 ${cursorBadgeClass(opponentCursor.mark)}`}
 						>
 							{opponentCursor.mark}
 						</span>
@@ -665,7 +680,7 @@
 			</div>
 		{/if}
 
-		{#if state !== State.Playing}
+		{#if gameState !== State.Playing}
 			<div class="absolute inset-0 flex items-center justify-center">
 				<div class="absolute inset-0 bg-black/50 rounded-xl"></div>
 				<div class="relative z-10 w-[min(28rem,90vw)] rounded-xl bg-neutral-950/80 ring-1 ring-neutral-700 p-6 text-center">
@@ -675,7 +690,7 @@
 					<div class="mt-5 flex items-center justify-center gap-3">
 						<button
 							type="button"
-							on:click={sendReset}
+							onclick={sendReset}
 							disabled={awaitingStateAfterReset}
 							class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
 						>
@@ -688,7 +703,7 @@
 	</div>
 
 	<div class="hidden lg:block justify-self-center my-auto relative">
-		{#if state === State.Won}
+		{#if gameState === State.Won}
 			{#if winner === Move.O}
 				<svg xmlns="http://www.w3.org/2000/svg" class="z-10 crown stroke-amber-500 absolute -top-8 right-2 rotate-12" width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14" />
@@ -703,13 +718,13 @@
 			{/if}
 		{/if}
 
-		{#if state === State.Draw}
+		{#if gameState === State.Draw}
 			<svg xmlns="http://www.w3.org/2000/svg" class="loser" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 				<circle cx="12" cy="12" r="10" />
 			</svg>
 		{/if}
 
-		{#if state === State.Playing}
+		{#if gameState === State.Playing}
 			{#if turn === Move.O}
 				<div class="absolute -rotate-45"><ChevronDown size="50" class="animate-bounce" /></div>
 				<svg xmlns="http://www.w3.org/2000/svg" class="turn" width="250" height="250" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -733,7 +748,8 @@
 		<div class="flex flex-col lg:flex-row items-center justify-center gap-2">
 			<button
 				class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-				on:click|preventDefault={async () => {
+				onclick={async (e) => {
+					e.preventDefault()
 					if (!roomCode) await createRoom()
 					else await copyRoomCode()
 				}}
@@ -749,18 +765,18 @@
 				{/if}
 			</button>
 			<div class={`${roomCode && "hidden"} my-3 w-3/4 lg:w-fit flex items-center gap-2`}>
-				<div class="flex-1 border-t border-slate-300/70" />
+				<div class="flex-1 border-t border-slate-300/70"></div>
 					<span class="shrink-0 text-xs font-semibold uppercase tracking-widest text-slate-500 dark:text-slate-300/70">
                         OR
                     </span>
-				<div class="flex-1 border-t border-slate-300/70" />
+				<div class="flex-1 border-t border-slate-300/70"></div>
 			</div>
 			<div class={`${roomCode && "hidden"} flex items-stretch gap-2`}>
 				<input
-					class="w-44 px-3 py-2 rounded-md bg-neutral-800 text-white outline-none ring-1 ring-neutral-700 focus:ring-2 focus:ring-indigo-400 tracking-[0.35em] text-center uppercase"
+					class="w-44 px-3 py-2 rounded-md bg-neutral-800 text-white outline-hidden ring-1 ring-neutral-700 focus:ring-2 focus:ring-indigo-400 tracking-[0.35em] text-center uppercase"
 					placeholder="CODE"
 					value={joinCode}
-					on:input={onJoinInput}
+					oninput={onJoinInput}
 					maxlength="6"
 					autocomplete="off"
 					autocapitalize="characters"
@@ -768,7 +784,7 @@
 				/>
 				<button
 					class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-					on:click={joinRoom}
+					onclick={joinRoom}
 					disabled={joinCode.length !== 6}
 				>
 					<ArrowBigRight size={16} />
@@ -784,7 +800,8 @@
 
 <style>
 	:global(body) {
-		@apply bg-neutral-900 text-[#cccccc];
+		background-color: #171717;
+		color: #cccccc;
 	}
 
 	.turn {

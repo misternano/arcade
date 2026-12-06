@@ -1,4 +1,4 @@
-import { isInBounds, type Coord } from "$lib/gameUtils";
+import { isInBounds, type Coord } from "#lib/gameUtils.ts";
 
 export enum Move {
 	X = "X",

@@ -1,4 +1,4 @@
-import { createMatrix, shuffle, type Coord, type Rng } from "$lib/gameUtils";
+import { createMatrix, shuffle, type Coord, type Rng } from "#lib/gameUtils.ts";
 
 export const SIZE = 9;
 export const BOX_SIZE = 3;

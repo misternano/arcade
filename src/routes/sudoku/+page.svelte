@@ -2,22 +2,20 @@
 	import { DIGITS, SIZE, cellKey, computeConflicts, generatePuzzleBoard, isBoardComplete, isDigit } from "./lib/util"
 	import type { Board, Cell, Digit } from "./lib/util"
 	import { Selector } from "./components";
-	import { onMount } from "svelte";
-	import { unlockAchievement } from "$lib/achievements";
+	import { onMount, untrack } from "svelte";
+	import { unlockAchievement } from "#lib/achievements.ts";
 
 	onMount(() => {
 		console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem");
 	})
 
-	let board: Board = generatePuzzleBoard()
-	let selectedRow: number | null = null
-	let selectedCol: number | null = null
-	let noteMode = false
-	let conflictSet: Set<string> = new Set()
-	let hasWon = false
-	let hadConflict = false
-	let clearedCell = false
-	let startedAt = Date.now()
+	let board = $state<Board>(generatePuzzleBoard())
+	let selectedRow = $state<number | null>(null)
+	let selectedCol = $state<number | null>(null)
+	let noteMode = $state(false)
+	let hadConflict = $state(false)
+	let clearedCell = $state(false)
+	let startedAt = $state(Date.now())
 
 	const clearSelection = () => {
 		selectedRow = null
@@ -30,21 +28,27 @@
 		selectedRow = null
 		selectedCol = null
 		noteMode = false
-		hasWon = false
 		hadConflict = false
 		clearedCell = false
 		startedAt = Date.now()
 	}
 
-	$: conflictSet = computeConflicts(board)
-	$: if (conflictSet.size > 0) hadConflict = true
-	$: hasWon = isBoardComplete(board) && conflictSet.size === 0
-	$: if (hasWon) {
-		unlockAchievement("win-sudoku")
-		if (!hadConflict) unlockAchievement("sudoku-clean-board")
-		if (!clearedCell) unlockAchievement("sudoku-no-eraser")
-		if (Date.now() - startedAt <= 10 * 60 * 1000) unlockAchievement("sudoku-fast-logic")
-	}
+	const conflictSet: Set<string> = $derived(computeConflicts(board))
+	const hasWon = $derived(isBoardComplete(board) && conflictSet.size === 0)
+
+	$effect.pre(() => {
+		if (conflictSet.size > 0) hadConflict = true
+	})
+
+	$effect.pre(() => {
+		if (!hasWon) return
+		untrack(() => {
+			unlockAchievement("win-sudoku")
+			if (!hadConflict) unlockAchievement("sudoku-clean-board")
+			if (!clearedCell) unlockAchievement("sudoku-no-eraser")
+			if (Date.now() - startedAt <= 10 * 60 * 1000) unlockAchievement("sudoku-fast-logic")
+		})
+	})
 
 	const selectCell = (r: number, c: number) => {
 		if (board[r][c].fixed) return
@@ -155,13 +159,13 @@
 	]
 </script>
 
-<svelte:window on:keydown={handleKeydown} />
+<svelte:window onkeydown={handleKeydown} />
 
 <header class="relative mt-32 md:mt-0">
 	<h1 class="w-fit mx-auto font-impact font-medium text-4xl text-center my-16">
 		{#each title as l}
 		<span
-			class="inline-block bg-gradient-to-b from-indigo-300 to-indigo-500 bg-clip-text text-transparent will-change-transform tracking-wide"
+			class="inline-block bg-linear-to-b from-indigo-300 to-indigo-500 bg-clip-text text-transparent will-change-transform tracking-wide"
 			style={`transform: translateZ(0) scale(${l.scale}) rotate(${l.rotate ? l.rotate+"deg" : 0});`}
 		>
 			{l.ch}
@@ -169,7 +173,7 @@
 		{/each}
 	</h1>
 	{#if hasWon}
-		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium bg-gradient-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent">
+		<div class="-z-10 absolute -top-1/2 -translate-y-1/4 w-full text-center font-medium bg-linear-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent">
 			<h2 class="text-9xl font-impact">
 				VICTORY
 			</h2>
@@ -177,15 +181,15 @@
 	{/if}
 </header>
 
-<div class="flex flex-col items-center gap-6 cursor-pointer" role="button" tabindex="0" on:click={clearSelection} on:keydown={(e) => (e.key === "Escape" || e.key === "Enter") && clearSelection()}>
+<div class="flex flex-col items-center gap-6 cursor-pointer" role="button" tabindex="0" onclick={clearSelection} onkeydown={(e) => (e.key === "Escape" || e.key === "Enter") && clearSelection()}>
 	<div class="max-w-[90vw] w-[90vw] aspect-square md:w-auto md:max-w-none rounded-xl overflow-hidden border border-white">
 		<div class="board grid grid-cols-9 gap-0.5">
 			{#if hasWon}
 				<div class="absolute inset-0 bg-black/10 z-20 backdrop-blur-sm">
 					<div class="h-full flex justify-center items-center">
 						<button
-							class="p-1 px-8 bg-indigo-500 hover:ring ring-indigo-300 text-white text-lg font-anton rounded-md active:scale-95 transition-all"
-							on:click={newGame}
+							class="p-1 px-8 bg-indigo-500 hover:ring-3 ring-indigo-300 text-white text-lg font-anton rounded-md active:scale-95 transition-all"
+							onclick={newGame}
 						>
 							Play Again
 						</button>
@@ -196,13 +200,16 @@
 				{#each row as cell, c}
 					<button
 						type="button"
-						class={`cell relative h-full w-auto aspect-square md:h-16 md:w-16 flex items-center justify-center text-black text-xl md:text-3xl font-medium border border-neutral-300 group focus:outline-none focus:ring-0 focus-visible:ring-0
+						class={`cell relative h-full w-auto aspect-square md:h-16 md:w-16 flex items-center justify-center text-black text-xl md:text-3xl font-medium border border-neutral-300 group focus:outline-hidden focus:ring-0 focus-visible:ring-0
 						${conflictSet.has(cellKey(r, c))
 							? "bg-red-300"
 							: cell.fixed
 							? "bg-neutral-400/90"
 							: "bg-neutral-400"}`}
-						on:click|stopPropagation={() => selectCell(r, c)}
+						onclick={(e) => {
+							e.stopPropagation()
+							selectCell(r, c)
+						}}
 						disabled={cell.fixed}
 					>
 						{#if !cell.fixed}
@@ -211,7 +218,7 @@
 								${selectedRow === r && selectedCol === c
 									? "bg-slate-500/80 border border-slate-800/50 shadow-lg"
 									: "group-hover:bg-slate-500/50 group-hover:shadow-lg group-hover:border group-hover:border-slate-800/50 group-hover:animate-pulse group-focus-visible:bg-slate-500/50 group-focus-visible:shadow-lg group-focus-visible:border group-focus-visible:border-slate-800/50"}`}
-							/>
+							></div>
 						{/if}
 
 						{#if cell.value !== null}
@@ -236,7 +243,8 @@
 <Selector noteMode={noteMode} toggleNoteMode={() => noteMode = !noteMode} onNumberSelect={handleNumberButtonClick} />
 <style>
 	:global(body) {
-		@apply bg-neutral-900 text-[#cccccc];
+		background-color: #171717;
+		color: #cccccc;
 	}
 
 	.board {

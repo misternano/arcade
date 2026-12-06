@@ -1,20 +1,25 @@
 <script lang="ts">
 	import "../app.css";
-	import { Zap, X, Menu, ChevronLeft, ChevronRight, ArrowBigLeft, CircleQuestionMark, Trophy } from "lucide-svelte";
+	import { Zap, X, Menu, ChevronLeft, ChevronRight, ArrowBigLeft, CircleQuestionMark, Trophy } from "@lucide/svelte";
 	import { NavBarGames } from "./components";
-	import { page } from "$app/stores";
-	import { normalizePathname, syncLastGameFromPath } from "$lib/game";
+	import { page } from "$app/state";
+	import { normalizePathname, syncLastGameFromPath } from "#lib/game.ts";
 	import { afterNavigate } from "$app/navigation";
 	import { onMount } from "svelte";
-	import { readJsonStorage, STORAGE_KEYS, writeJsonStorage } from "$lib/storage";
-	import { achievementToasts, dismissAchievementToast, recordArcadeVisit, unlockGameOpened } from "$lib/achievements";
-	import type { AchievementCategory } from "$lib/achievements";
+	import { readJsonStorage, STORAGE_KEYS, writeJsonStorage } from "#lib/storage.ts";
+	import { achievementToasts, dismissAchievementToast, recordArcadeVisit, unlockGameOpened } from "#lib/achievements.ts";
+	import type { AchievementCategory } from "#lib/achievements.ts";
+	interface Props {
+		children?: import('svelte').Snippet;
+	}
 
-	let open = false;
+	let { children }: Props = $props();
+
+	let open = $state(false);
 	const close = () => (open = false);
 	const toggle = () => (open = !open);
 
-	let collapsed = false;
+	let collapsed = $state(false);
 
 	const setCollapsed = (value: boolean) => {
 		collapsed = value;
@@ -50,10 +55,13 @@
 		minesweeper: "border-cyan-400/40 shadow-cyan-950/30"
 	};
 
-	$: currentGame = syncLastGameFromPath(normalizePathname($page.url.pathname));
-	$: if (currentGame) unlockGameOpened(currentGame.slug);
+	const currentPath = $derived(normalizePathname(page.url.pathname));
+	$effect(() => {
+		const game = syncLastGameFromPath(currentPath);
+		if (game) unlockGameOpened(game.slug);
+	});
 
-	$: sidebarWidth = collapsed ? "4.25rem" : "15.5rem";
+	let sidebarWidth = $derived(collapsed ? "4.25rem" : "15.5rem");
 </script>
 
 <style>
@@ -104,11 +112,11 @@
 				<a
 					href="/"
 					class={cn(
-						"group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ecba16] to-amber-500 px-3 py-2 text-sm font-bold text-black shadow-sm transition hover:shadow-md active:scale-[0.98]",
+						"group inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-[#ecba16] to-amber-500 px-3 py-2 text-sm font-bold text-black shadow-xs transition hover:shadow-md active:scale-[0.98]",
 						collapsed && "justify-center px-2"
 					)}
 				>
-					{#if normalizePathname($page.url.pathname) === "/"}
+					{#if normalizePathname(page.url.pathname) === "/"}
 						<Zap size="16" class="fill-black stroke-black transition group-hover:scale-110" />
 						<span class={cn("block", collapsed && "hidden")}>BKCLB.dev Arcade</span>
 					{:else}
@@ -131,9 +139,9 @@
 				<div class="flex flex-row gap-2 justify-between items-stretch">
 					<button
 						type="button"
-						on:click={toggleCollapsed}
+						onclick={toggleCollapsed}
 						class={cn(
-						"inline-flex flex-grow items-center gap-2 rounded-xl px-3 py-2",
+						"inline-flex grow items-center gap-2 rounded-xl px-3 py-2",
 						"text-slate-200 transition hover:bg-white/10 active:scale-[0.98]",
 						collapsed && "justify-center px-2"
 					)}
@@ -166,10 +174,10 @@
 		<div class="flex items-center justify-between rounded-2xl backdrop-blur-md shadow-lg ring-1 ring-black/5 bg-slate-900/60 ring-white/10 px-2 py-2 sm:px-3">
 			<a
 				href="/"
-				class="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ecba16] to-amber-500 px-3 py-2 text-sm font-semibold text-black shadow-sm transition hover:shadow-md active:scale-[0.98]"
-				on:click={close}
+				class="group inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-[#ecba16] to-amber-500 px-3 py-2 text-sm font-semibold text-black shadow-xs transition hover:shadow-md active:scale-[0.98]"
+				onclick={close}
 			>
-				{#if normalizePathname($page.url.pathname) === "/"}
+				{#if normalizePathname(page.url.pathname) === "/"}
 					<Zap size="16" class="fill-black stroke-black transition group-hover:scale-110" />
 					<span class="hidden sm:block">BKCLB.dev</span>
 				{:else}
@@ -183,7 +191,7 @@
 				class="md:hidden inline-flex items-center justify-center rounded-xl px-3 py-2 text-slate-700 transition hover:bg-black/5 active:scale-[0.98] text-slate-200 hover:bg-white/10"
 				aria-label={open ? "Close menu" : "Open menu"}
 				aria-expanded={open}
-				on:click={toggle}
+				onclick={toggle}
 			>
 				{#if open}
 					<X size="18" />
@@ -198,7 +206,7 @@
 				<a
 					href="/achievements"
 					class="mb-2 flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-base font-semibold text-slate-100 transition hover:bg-indigo-500/20 active:scale-[0.99]"
-					on:click={close}
+					onclick={close}
 				>
 					<span class="inline-flex items-center gap-3">
 						<Trophy size="18" class="stroke-[#ecba16]" />
@@ -216,9 +224,9 @@
 						"[&_a:hover]:!bg-indigo-500/20",
 						"[&_a:hover]:!ring-indigo-300/60"
 					)}
-					on:click={close}
+					onclick={close}
 				>
-					<NavBarGames on:navigate={close} />
+					<NavBarGames onnavigate={close} />
 				</button>
 			</div>
 		{/if}
@@ -226,7 +234,7 @@
 </nav>
 
 <div class="layout" style={`--sidebar-w:${sidebarWidth};`}>
-	<slot />
+	{@render children?.()}
 </div>
 
 {#if $achievementToasts.length}
@@ -251,7 +259,7 @@
 						type="button"
 						class="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-neutral-500 transition hover:bg-white/10 hover:text-neutral-100"
 						aria-label="Dismiss achievement notification"
-						on:click={() => dismissAchievementToast(toast.id)}
+						onclick={() => dismissAchievementToast(toast.id)}
 					>
 						<X size="14" />
 					</button>

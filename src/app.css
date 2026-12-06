@@ -1,10 +1,35 @@
 @import url("../static/fonts/fonts.css");
+@import "tailwindcss";
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@theme {
+	/* Only the arcade's own font families; the defaults were never enabled. */
+	--font-*: initial;
+	--font-anton: "Anton", sans-serif;
+	--font-impact: "Impact", sans-serif;
+}
+
+/* Tailwind v3 defaults that v4 changed, kept so the UI looks the same. */
+@layer base {
+	*,
+	::after,
+	::before,
+	::backdrop,
+	::file-selector-button {
+		border-color: var(--color-gray-200, currentcolor);
+	}
+
+	input::placeholder,
+	textarea::placeholder {
+		color: var(--color-gray-400);
+	}
+
+	button:not(:disabled),
+	[role="button"]:not(:disabled) {
+		cursor: pointer;
+	}
+}
 
 body {
-    background: #171717;
-    color: #ccc;
+	background: #171717;
+	color: #ccc;
 }

@@ -1,8 +1,14 @@
-<script>
-	export let size = 16;
+<script lang="ts">
+	import type { SVGAttributes } from "svelte/elements";
+
+	interface Props extends Omit<SVGAttributes<SVGSVGElement>, "size"> {
+		size?: number;
+	}
+
+	let { size = 16, ...rest }: Props = $props();
 </script>
 
-<svg xmlns="http://www.w3.org/2000/svg" {...$$restProps} height={size} width={size} viewBox="0 0 477.778 477.778" xml:space="preserve">
+<svg xmlns="http://www.w3.org/2000/svg" {...rest} height={size} width={size} viewBox="0 0 477.778 477.778" xml:space="preserve">
 <g>
 	<path d="M461.4,152.432c-9.782-25.141-23.593-48.221-40.81-68.392C384.958,42.264,335.206,13.08,278.704,3.585
 		C265.732,1.4,252.482,0,238.889,0c-13.594,0-26.845,1.4-39.815,3.585C142.571,13.08,92.834,42.256,57.187,84.024

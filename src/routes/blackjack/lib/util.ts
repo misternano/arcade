@@ -1,5 +1,5 @@
 import { derived, get, writable, type Readable } from "svelte/store"
-import { shuffle, type Rng } from "$lib/gameUtils"
+import { shuffle, type Rng } from "#lib/gameUtils.ts"
 
 export const SUITS = ["S", "H", "D", "C"] as const
 export type Suit = (typeof SUITS)[number]

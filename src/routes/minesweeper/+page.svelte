@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Bomb } from "lucide-svelte";
+	import { Bomb } from "@lucide/svelte";
 	import { Board, GameHeader } from "./components";
 	import { minesweeper } from "./lib/util";
-	import { onDestroy, onMount } from "svelte";
-	import { watchDebugFlag, type StopWatchingDebug } from "$lib/debug";
-	import { unlockAchievement } from "$lib/achievements";
+	import { onDestroy, onMount, untrack } from "svelte";
+	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
+	import { unlockAchievement } from "#lib/achievements.ts";
 
 	onMount(() => {
 		stopDebug = watchDebugFlag("minesweeper", (next) => {
@@ -38,42 +38,48 @@
 	};
 
 	// Handling debug menu
-	let debug = false
+	let debug = $state(false)
 	let stopDebug: StopWatchingDebug | null = null
 
-	let hovered: { r: number, c: number } | null = null;
+	let hovered = $state<{ r: number; c: number } | null>(null);
 	let manualFlagsThisGame = 0;
 	let resetThisGame = false;
-	let lastStatus = $minesweeper.status;
+	let lastStatus = untrack(() => $minesweeper.status);
 	const onHover = (r: number, c: number) => (hovered = { r, c });
 	const onLeave = () => (hovered = null)
 
-	$: hoveredCell =
-		hovered && $minesweeper.grid[hovered.r] && $minesweeper.grid[hovered.r][hovered.c]
+	let hoveredCell =
+		$derived(hovered && $minesweeper.grid[hovered.r] && $minesweeper.grid[hovered.r][hovered.c]
 			? $minesweeper.grid[hovered.r][hovered.c]
-			: null;
+			: null);
 
-	$: hoveredLabel = (() => {
+	let hoveredLabel = $derived((() => {
 		if (!hoveredCell) return "-";
 		if (hoveredCell.mine) return "bomb";
 		if (hoveredCell.adj > 0) return `empty (${hoveredCell.adj})`;
 		return "empty";
-	})();
+	})());
 
-	$: if (lastStatus !== $minesweeper.status) {
-		if ($minesweeper.status === "ready") {
-			manualFlagsThisGame = 0;
-			resetThisGame = false;
-		}
-		lastStatus = $minesweeper.status;
-	}
+	// Track round boundaries, then score a win once the board reports it.
+	$effect.pre(() => {
+		const game = $minesweeper;
+		untrack(() => {
+			if (lastStatus !== game.status) {
+				if (game.status === "ready") {
+					manualFlagsThisGame = 0;
+					resetThisGame = false;
+				}
+				lastStatus = game.status;
+			}
 
-	$: if ($minesweeper.status === "won") {
-		unlockAchievement("win-minesweeper");
-		if (manualFlagsThisGame === 0) unlockAchievement("minesweeper-no-flags");
-		if (!resetThisGame) unlockAchievement("minesweeper-perfect-sweep");
-		if ($minesweeper.difficulty.key === "beginner" && $minesweeper.elapsedMs <= 60_000) unlockAchievement("minesweeper-speed-sweep");
-	}
+			if (game.status === "won") {
+				unlockAchievement("win-minesweeper");
+				if (manualFlagsThisGame === 0) unlockAchievement("minesweeper-no-flags");
+				if (!resetThisGame) unlockAchievement("minesweeper-perfect-sweep");
+				if (game.difficulty.key === "beginner" && game.elapsedMs <= 60_000) unlockAchievement("minesweeper-speed-sweep");
+			}
+		});
+	});
 
 	onDestroy(() => {
 		stopDebug?.();
@@ -95,7 +101,7 @@
 			<br />
 			<button
 				type="button"
-				on:click={reset}
+				onclick={reset}
 				class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
 			>
 				Reset
@@ -106,13 +112,13 @@
 
 <header class="relative mt-32 md:mt-0">
 	<h1 class="flex flex-row items-baseline w-fit mx-auto font-impact font-medium text-4xl text-center my-16">
-		<span class="bg-gradient-to-b from-blue-500 to-white bg-clip-text text-transparent">Mine</span>
+		<span class="bg-linear-to-b from-blue-500 to-white bg-clip-text text-transparent">Mine</span>
 		<Bomb size={20} class="fill-slate-900 stroke-white" />
-		<span class="bg-gradient-to-b from-blue-500 to-white bg-clip-text text-transparent">sweeper</span>
+		<span class="bg-linear-to-b from-blue-500 to-white bg-clip-text text-transparent">sweeper</span>
 	</h1>
 	{#if $minesweeper.status === "won" || $minesweeper.status === "lost"}
 		<div
-			class="-z-10 absolute -top-1/2 md:-translate-y-1/4 w-full text-center font-medium bg-gradient-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent"
+			class="-z-10 absolute -top-1/2 md:-translate-y-1/4 w-full text-center font-medium bg-linear-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent"
 		>
 			<h2 class="text-7xl md:text-9xl font-impact">{$minesweeper.status === "won" ? "WINNER" : "GAME OVER"}</h2>
 		</div>
@@ -147,7 +153,7 @@
 						<div class="mt-5 flex items-center justify-center gap-3">
 							<button
 								type="button"
-								on:click={reset}
+								onclick={reset}
 								class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
 							>
 								Play again

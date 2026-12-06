@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Check, CircleQuestionMark, Lock, Sparkles, Trophy } from "lucide-svelte";
-	import { ACHIEVEMENTS, achievements, refreshAchievements, unlockAchievement } from "$lib/achievements";
-	import type { AchievementCategory } from "$lib/achievements";
+	import { Check, CircleQuestionMark, Lock, Sparkles } from "@lucide/svelte";
+	import { ACHIEVEMENTS, achievements, refreshAchievements, unlockAchievement } from "#lib/achievements.ts";
+	import type { AchievementCategory } from "#lib/achievements.ts";
 
 	const categoryOrder: AchievementCategory[] = ["arcade", "tictactoe", "sudoku", "snake", "blackjack", "minesweeper"];
 
@@ -50,9 +50,9 @@
 		refreshAchievements();
 	});
 
-	$: unlocked = $achievements.filter((achievement) => achievement.unlocked).length;
-	$: percent = Math.round((unlocked / ACHIEVEMENTS.length) * 100);
-	$: groupedAchievements = categoryOrder.map((category) => {
+	let unlocked = $derived($achievements.filter((achievement) => achievement.unlocked).length);
+	let percent = $derived(Math.round((unlocked / ACHIEVEMENTS.length) * 100));
+	let groupedAchievements = $derived(categoryOrder.map((category) => {
 		const items = $achievements.filter((achievement) => achievement.category === category);
 		const done = items.filter((achievement) => achievement.unlocked).length;
 		return {
@@ -62,7 +62,7 @@
 			total: items.length,
 			percent: items.length ? Math.round((done / items.length) * 100) : 0
 		};
-	});
+	}));
 
 	const formatUnlockedAt = (value: number | null) => {
 		if (!value) return "Locked";
@@ -82,7 +82,7 @@
 					<Sparkles size="14" />
 					Local progress
 				</p>
-				<h1 class="flex items-center gap-3 font-impact text-5xl sm:text-6xl tracking-wide bg-gradient-to-b from-white to-neutral-500 bg-clip-text text-transparent">
+				<h1 class="flex items-center gap-3 font-impact text-5xl sm:text-6xl tracking-wide bg-linear-to-b from-white to-neutral-500 bg-clip-text text-transparent">
 					Achievements
 				</h1>
 				<p class="mt-2 max-w-2xl text-neutral-400 text-sm leading-relaxed">
@@ -97,9 +97,9 @@
 				</div>
 				<div class="h-2 w-full overflow-hidden rounded-full bg-neutral-950/70 ring-1 ring-white/10">
 					<div
-						class="h-full rounded-full bg-gradient-to-r from-[#ecba16] via-amber-400 to-emerald-400 transition-[width]"
+						class="h-full rounded-full bg-linear-to-r from-[#ecba16] via-amber-400 to-emerald-400 transition-[width]"
 						style={`width:${percent}%`}
-					/>
+					></div>
 				</div>
 			</div>
 		</header>
@@ -116,24 +116,24 @@
 							</div>
 						</div>
 						<div class="mt-1.5 h-1 overflow-hidden rounded-full bg-neutral-900 ring-1 ring-white/10">
-							<div class={`h-full rounded-full bg-gradient-to-r ${categoryMeta[group.category].bar}`} style={`width:${group.percent}%`} />
+							<div class={`h-full rounded-full bg-linear-to-r ${categoryMeta[group.category].bar}`} style={`width:${group.percent}%`}></div>
 						</div>
 					</div>
 
-					<div class="relative grid gap-1.5 sm:grid-cols-2 min-[1120px]:grid-cols-3">
-						{#each group.items as achievement, index (achievement.id)}
+					<div class="relative grid gap-1.5 sm:grid-cols-2 min-[70rem]:grid-cols-3">
+						{#each group.items as achievement (achievement.id)}
 							<article
 								class={`group/card relative overflow-visible rounded-lg border px-2 py-1.5 transition ${
 									achievement.unlocked
-										? "border-indigo-400/35 bg-gradient-to-br from-neutral-950/75 via-neutral-950/45 to-indigo-950/25 shadow-lg shadow-indigo-950/20"
+										? "border-indigo-400/35 bg-linear-to-br from-neutral-950/75 via-neutral-950/45 to-indigo-950/25 shadow-lg shadow-indigo-950/20"
 										: "border-neutral-700/80 bg-neutral-900/95 shadow-md shadow-black/20"
 								}`}
 							>
 								<div
 									class={`pointer-events-none absolute inset-x-5 top-0 h-px transition ${
-										achievement.unlocked ? "bg-gradient-to-r from-transparent via-[#ecba16]/80 to-transparent" : "bg-transparent"
+										achievement.unlocked ? "bg-linear-to-r from-transparent via-[#ecba16]/80 to-transparent" : "bg-transparent"
 									}`}
-								/>
+								></div>
 								<div class="flex min-h-7 items-center justify-between gap-2">
 									<h3 class={`min-w-0 flex-1 text-[0.78rem] font-semibold leading-snug ${achievement.unlocked ? "text-neutral-100" : "text-neutral-200"}`}>
 										{achievement.title}
@@ -148,7 +148,7 @@
 										</div>
 										<button
 											type="button"
-											class="peer grid h-5 w-5 place-items-center rounded-md bg-neutral-950 text-neutral-300 ring-1 ring-neutral-600/70 transition hover:text-indigo-200 hover:ring-indigo-300/50 focus:outline-none focus-visible:text-indigo-200 focus-visible:ring-indigo-300/70"
+											class="peer grid h-5 w-5 place-items-center rounded-md bg-neutral-950 text-neutral-300 ring-1 ring-neutral-600/70 transition hover:text-indigo-200 hover:ring-indigo-300/50 focus:outline-hidden focus-visible:text-indigo-200 focus-visible:ring-indigo-300/70"
 											aria-label={`Achievement clue: ${achievement.description}`}
 										>
 											<CircleQuestionMark size="12" />

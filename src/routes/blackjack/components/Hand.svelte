@@ -3,23 +3,37 @@
 	import { handValue } from "../lib/util"
 	import CardView from "./Card.svelte"
 
-	export let title: string
-	export let cards: ReadonlyArray<Card>
 
-	export let hideHole: boolean = false
-	export let roundId: number = 0
-	export let active: boolean = false
-	export let shake: boolean = false
-	export let sparkle: boolean = false
 
-	export let value: HandValue | null = null
-	export let shownValue: HandValue | null = null
+	interface Props {
+		title: string;
+		cards: ReadonlyArray<Card>;
+		hideHole?: boolean;
+		roundId?: number;
+		active?: boolean;
+		shake?: boolean;
+		sparkle?: boolean;
+		value?: HandValue | null;
+		shownValue?: HandValue | null;
+	}
 
-	$: computedValue = value ?? handValue(cards)
+	let {
+		title,
+		cards,
+		hideHole = false,
+		roundId = 0,
+		active = false,
+		shake = false,
+		sparkle = false,
+		value = null,
+		shownValue = null
+	}: Props = $props();
 
-	$: computedShownValue =
-		shownValue ??
-		(hideHole && cards.length >= 2 ? handValue([cards[0] as Card]) : computedValue)
+	let computedValue = $derived(value ?? handValue(cards))
+
+	let computedShownValue =
+		$derived(shownValue ??
+		(hideHole && cards.length >= 2 ? handValue([cards[0] as Card]) : computedValue))
 </script>
 
 <div

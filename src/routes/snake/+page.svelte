@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { Game } from "./components";
-	import { Worm } from "lucide-svelte";
-	import { swipe } from "svelte-gestures";
+	import { Worm } from "@lucide/svelte";
+	import { useSwipe, type SwipeCustomEvent } from "svelte-gestures";
 	import { onDestroy, onMount } from "svelte";
-	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "$lib/storage";
-	import { watchDebugFlag, type StopWatchingDebug } from "$lib/debug";
-	import { unlockAchievement, unlockSnakeScoreAchievements } from "$lib/achievements";
+	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "#lib/storage.ts";
+	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
+	import { unlockAchievement, unlockSnakeScoreAchievements } from "#lib/achievements.ts";
 
 	onMount(() => {
 		stopDebug = watchDebugFlag("snake", (next) => {
@@ -21,22 +21,23 @@
 		}
 	});
 
-	enum State { Playing, End, Paused }
+	const State = { Playing: 0, End: 1, Paused: 2 } as const;
+	type State = (typeof State)[keyof typeof State];
 
 	type Dir = "YD" | "YU" | "XL" | "XR";
 
-	let state: State = State.Playing;
+	let gameState = $state<State>(State.Playing);
 	const squareCount = 20;
 
-	let board = new Array(squareCount).fill(null).map(() => new Array(squareCount).fill(null));
-	let snake: Array<[number, number]> = [[5, 5]];
+	let board = $state(new Array(squareCount).fill(null).map(() => new Array(squareCount).fill(null)));
+	let snake = $state<Array<[number, number]>>([[5, 5]]);
 
-	let curDir: Dir = "YD";
-	let queuedDir: Dir | null = null;
+	let curDir = $state<Dir>("YD");
+	let queuedDir = $state<Dir | null>(null);
 
 	let apple: [number, number] | null = null;
-	let highestScore = 0;
-	let score: number = 0;
+	let highestScore = $state(0);
+	let score = $state<number>(0);
 	let playTimer: ReturnType<typeof setTimeout> | null = null;
 	let destroyed = false;
 	let pausedThisRun = false;
@@ -56,7 +57,7 @@
 		(a === "XR" && b === "XL");
 
 	const requestDir = (next: Dir) => {
-		if (state !== State.Playing) return;
+		if (gameState !== State.Playing) return;
 		if (!isOpposite(next, curDir)) queuedDir = next;
 	};
 
@@ -82,7 +83,7 @@
 	const play = () => {
 		if (destroyed) return;
 
-		if (state === State.Playing) {
+		if (gameState === State.Playing) {
 			if (queuedDir) {
 				curDir = queuedDir;
 				queuedDir = null;
@@ -112,7 +113,7 @@
 			if (snake.slice(1).find(([x, y]) => x === snake[0][0] && y === snake[0][1])) {
 				if (score === 1) unlockAchievement("snake-tiny-appetite");
 				saveHighestScore();
-				state = State.End;
+				gameState = State.End;
 				return;
 			}
 
@@ -148,11 +149,11 @@
 	};
 
 	const togglePause = () => {
-		if (state === State.Playing) {
+		if (gameState === State.Playing) {
 			pausedThisRun = true;
-			state = State.Paused;
+			gameState = State.Paused;
 		}
-		else if (state === State.Paused) state = State.Playing;
+		else if (gameState === State.Paused) gameState = State.Playing;
 		else {
 			apple = getAppleCoordinates();
 			board = new Array(squareCount).fill(null).map(() => new Array(squareCount).fill(null));
@@ -163,7 +164,7 @@
 			highestScore = loadHighestScore();
 			score = 0;
 			pausedThisRun = false;
-			state = State.Paused;
+			gameState = State.Paused;
 			drawSnake();
 			play();
 		}
@@ -174,7 +175,7 @@
 		if (!handledKeys.has(e.key)) return;
 		e.preventDefault();
 
-		if (state === State.Playing) {
+		if (gameState === State.Playing) {
 			switch (e.key) {
 				case "ArrowLeft":
 				case "a":
@@ -199,7 +200,7 @@
 	};
 
 	// Handling debug menu
-	let debug = false
+	let debug = $state(false)
 	let stopDebug: StopWatchingDebug | null = null
 
 	onDestroy(() => {
@@ -207,34 +208,9 @@
 		if (playTimer != null) clearTimeout(playTimer);
 		stopDebug?.();
 	});
-</script>
 
-<svelte:window on:keydown={onKeyDown} />
-
-{#if debug}
-	<div class="w-1/6 absolute right-3 top-16 text-xs text-white/70 border border-white/10 bg-white/5 rounded-lg p-3 space-y-1">
-		<div class="flex justify-between">
-			<span>Snake Debug Menu</span>
-			<span class="text-yellow-100">state: {state}</span>
-		</div>
-		<br />
-		<div class="flex justify-between"><span class="text-yellow-100">direction:</span><span>{curDir}</span></div>
-		<div class="flex justify-between"><span class="text-yellow-100">queued dir:</span><span>{queuedDir}</span></div>
-		<br />
-		<button
-			type="button"
-			on:click={togglePause}
-			class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
-		>
-			Reset
-		</button>
-	</div>
-{/if}
-
-<div
-	use:swipe={{ timeframe: 300, minSwipeDistance: 60 }}
-	on:swipe={(e) => {
-		if (state !== State.Playing) return;
+	const onSwipe = (e: SwipeCustomEvent) => {
+		if (gameState !== State.Playing) return;
 
 		switch (e.detail.direction) {
 			case "left":
@@ -250,23 +226,49 @@
 				requestDir("YD");
 				break;
 		}
-	}}
+	};
+</script>
+
+<svelte:window onkeydown={onKeyDown} />
+
+{#if debug}
+	<div class="w-1/6 absolute right-3 top-16 text-xs text-white/70 border border-white/10 bg-white/5 rounded-lg p-3 space-y-1">
+		<div class="flex justify-between">
+			<span>Snake Debug Menu</span>
+			<span class="text-yellow-100">state: {gameState}</span>
+		</div>
+		<br />
+		<div class="flex justify-between"><span class="text-yellow-100">direction:</span><span>{curDir}</span></div>
+		<div class="flex justify-between"><span class="text-yellow-100">queued dir:</span><span>{queuedDir}</span></div>
+		<br />
+		<button
+			type="button"
+			onclick={togglePause}
+			class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
+		>
+			Reset
+		</button>
+	</div>
+{/if}
+
+<div
+	{...useSwipe(onSwipe, () => ({ timeframe: 300, minSwipeDistance: 60 }))}
 	class="flex flex-col items-center"
 >
 	<header class="w-full relative mt-32 md:mt-16 my-16">
 		<h1 class="font-impact font-medium text-4xl text-center">
-			<span class="flex flex-row justify-center gap-2 bg-gradient-to-b from-green-500 to-green-600 bg-clip-text text-transparent">
+			<span class="flex flex-row justify-center gap-2 bg-linear-to-b from-green-500 to-green-600 bg-clip-text text-transparent">
 				Feed
 				<div class="relative">
 					<Worm size={20} class="absolute top-0 left-1/2 -translate-x-1/2 fill-emerald-500 -rotate-45" />
-					<span class="text-xl bg-gradient-to-b from-red-500 to-red-600 bg-clip-text text-transparent">the</span>
+					<span class="text-xl bg-linear-to-b from-red-500 to-red-600 bg-clip-text text-transparent">the</span>
 				</div>
 				Snake
 			</span>
 		</h1>
-		{#if state === State.End}
+		{#if gameState === State.End}
 			<div
-				class="-z-10 absolute -top-1/2 md:-translate-y-1/4 w-full text-center font-medium bg-gradient-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent"
+				class="-z-10 absolute -top-1/2 md:-translate-y-1/4 w-full text-center font-medium bg-linear-to-b from-emerald-500/75 to-neutral-900 bg-clip-text text-transparent"
 			>
 				<h2 class="text-7xl md:text-9xl font-impact">HI SCORE {highestScore}</h2>
 			</div>
@@ -275,20 +277,20 @@
 
 	<div class="relative">
 		<Game highestScore={highestScore} score={score} board={board} headX={snake[0][0]} headY={snake[0][1]} />
-		{#if state === State.Paused || state === State.End}
+		{#if gameState === State.Paused || gameState === State.End}
 			<div class="absolute inset-0 flex items-center justify-center">
 				<div class="absolute inset-0 bg-black/50 rounded-xl"></div>
 				<div class="relative z-10 w-[min(28rem,90vw)] rounded-xl bg-neutral-950/80 ring-1 ring-neutral-700 p-6 text-center">
 					<div class="font-impact text-4xl">
-						{state === State.Paused ? "PAUSED" : "YOU DIED"}
+						{gameState === State.Paused ? "PAUSED" : "YOU DIED"}
 					</div>
 					<div class="mt-5 flex items-center justify-center gap-3">
 						<button
 							type="button"
-							on:click={togglePause}
+							onclick={togglePause}
 							class="px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60"
 						>
-							<span class="uppercase">{state === State.Paused ? "Resume" : "Play Again"}</span>
+							<span class="uppercase">{gameState === State.Paused ? "Resume" : "Play Again"}</span>
 						</button>
 					</div>
 				</div>
@@ -297,8 +299,8 @@
 	</div>
 
 	<button
-		on:click={togglePause}
-		class={`${state === State.Paused && "hidden"} mt-6 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60`}
+		onclick={togglePause}
+		class={`${gameState === State.Paused && "hidden"} mt-6 px-4 py-2 rounded-md text-white bg-indigo-500 ring-1 ring-indigo-300 hover:ring-2 active:scale-95 transition disabled:opacity-60`}
 	>
 		Pause
 	</button>

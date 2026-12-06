@@ -1,8 +1,12 @@
 <script lang="ts">
-	import { X, Circle } from "lucide-svelte";
+	import { X, Circle } from "@lucide/svelte";
 	import { Move } from "../lib/util";
 
-	export let move: Move;
+	interface Props {
+		move: Move;
+	}
+
+	let { move }: Props = $props();
 </script>
 
 {#if move === Move.X}

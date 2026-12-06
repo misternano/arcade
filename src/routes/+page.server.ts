@@ -1,5 +1,5 @@
 import type { PageServerLoad } from "./$types";
-import { env } from "$env/dynamic/private";
+import { GITHUB_TOKEN } from "$app/env/private";
 
 export type UpdateItem = {
 	date: string;
@@ -110,7 +110,7 @@ export const load: PageServerLoad = async ({ fetch, setHeaders }) => {
 		"cache-control": "public, max-age=0, s-maxage=600, stale-while-revalidate=86400"
 	});
 	
-	const token = env.GITHUB_TOKEN?.trim();
+	const token = GITHUB_TOKEN;
 	const url = `https://api.github.com/repos/misternano/sveltekit/commits?sha=main&per_page=30`;
 	
 	const res = await githubFetch(fetch, url, token);

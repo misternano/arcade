@@ -1,14 +1,18 @@
 <script lang="ts">
 	import "../app.css";
 	import { onMount } from "svelte";
-	import { Sparkles, Clock, RotateCcw } from "lucide-svelte";
+	import { Sparkles, Clock, RotateCcw } from "@lucide/svelte";
 	import { goto } from "$app/navigation";
-	import { lastGame } from "$lib/lastGame";
-	import { GAMES, type GameMeta } from "$lib/game";
+	import { lastGame } from "#lib/lastGame.ts";
+	import { GAMES, type GameMeta } from "#lib/game.ts";
 	import type { PageData } from "./$types"
 
-	export let data: PageData;
-	const updates = data.updates ?? []
+	interface Props {
+		data: PageData;
+	}
+
+	let { data }: Props = $props();
+	const updates = $derived(data.updates ?? [])
 
 	function daysAgoLabel(ymd: string): string {
 		const [y, m, d] = ymd.split("-").map(Number);
@@ -25,7 +29,7 @@
 		return `${diffDays} days ago`;
 	}
 
-	let dailyGame: GameMeta = GAMES[0];
+	let dailyGame = $state<GameMeta>(GAMES[0]);
 
 	const computeDailyGame = () => {
 		const today = new Date();
@@ -47,7 +51,7 @@
 			<span>me when i click bombs</span>
 			<Sparkles size="16" />
 		</div>
-		<h1 class="relative font-impact text-6xl sm:text-7xl md:text-8xl tracking-wide bg-gradient-to-b from-white to-neutral-500 bg-clip-text text-transparent">
+		<h1 class="relative font-impact text-6xl sm:text-7xl md:text-8xl tracking-wide bg-linear-to-b from-white to-neutral-500 bg-clip-text text-transparent">
 			BKCLB Arcade
 		</h1>
 
@@ -61,8 +65,8 @@
 			<div class="flex flex-col md:flex-row gap-4 items-stretch">
 				<button
 					type="button"
-					class="flex-1 rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-600/30 via-emerald-500/10 to-neutral-900 px-6 py-5 text-left hover:-translate-y-1 hover:shadow-2xl transition-all focus:outline-none focus:ring-0"
-					on:click={() => goto($lastGame.path)}
+					class="flex-1 rounded-2xl border border-emerald-500/40 bg-linear-to-br from-emerald-600/30 via-emerald-500/10 to-neutral-900 px-6 py-5 text-left hover:-translate-y-1 hover:shadow-2xl transition-all focus:outline-hidden focus:ring-0"
+					onclick={() => goto($lastGame.path)}
 				>
 					<span class="flex items-center gap-3 mb-2 text-emerald-300">
 						<RotateCcw size="20" />
@@ -74,8 +78,8 @@
 
 				<button
 					type="button"
-					class="md:w-64 rounded-2xl border border-indigo-500/40 bg-gradient-to-br from-indigo-600/30 via-indigo-500/10 to-neutral-900 px-6 py-5 text-left hover:-translate-y-1 hover:shadow-2xl transition-all focus:outline-none focus:ring-0"
-					on:click={() => goto(dailyGame.path)}
+					class="md:w-64 rounded-2xl border border-indigo-500/40 bg-linear-to-br from-indigo-600/30 via-indigo-500/10 to-neutral-900 px-6 py-5 text-left hover:-translate-y-1 hover:shadow-2xl transition-all focus:outline-hidden focus:ring-0"
+					onclick={() => goto(dailyGame.path)}
 				>
 					<span class="flex items-center gap-3 mb-2 text-indigo-300">
 						<Clock size="20" />
@@ -89,8 +93,8 @@
 			<div class="flex flex-col md:flex-row gap-4 items-stretch">
 				<button
 					type="button"
-					class="flex-1 rounded-2xl border border-indigo-500/40 bg-gradient-to-br from-indigo-600/30 via-indigo-500/10 to-neutral-900 px-6 py-5 text-left hover:-translate-y-1 hover:shadow-2xl transition-all focus:outline-none focus:ring-0"
-					on:click={() => goto(dailyGame.path)}
+					class="flex-1 rounded-2xl border border-indigo-500/40 bg-linear-to-br from-indigo-600/30 via-indigo-500/10 to-neutral-900 px-6 py-5 text-left hover:-translate-y-1 hover:shadow-2xl transition-all focus:outline-hidden focus:ring-0"
+					onclick={() => goto(dailyGame.path)}
 				>
 					<span class="flex items-center gap-3 mb-2 text-indigo-300">
 						<Clock size="20" />
@@ -133,7 +137,7 @@
 									<p class="text-neutral-600 text-xs tabular-nums">{u.date} ({daysAgoLabel(u.date)})</p>
 								</div>
 							</div>
-							<div class="w-[1px] bg-white/10" />
+							<div class="w-[1px] bg-white/10"></div>
 							<div class="flex-1 min-w-0 flex items-start justify-between gap-4">
 								<div class="min-w-0">
 									{#if u.url}
