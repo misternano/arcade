@@ -21,6 +21,8 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
 	import { DebugPanel } from "../components"
+	import Scene3D from "#lib/three/Scene3D.svelte"
+	import type { TicTacToeData } from "./lib/scene3d"
 
 	const WS_CONNECTING = 0
 	const WS_OPEN = 1
@@ -635,6 +637,23 @@
 	const outlookBadge: Record<Outlook, string> = { win: "text-neon-lime", draw: "text-neon-violet", loss: "text-neon-red" }
 
 	const winningKeys = $derived(evaluation.winningCells.map(([r, c]) => `${r}:${c}`))
+
+	// The 3D layer draws the pieces once three.js is running; the flat icons step aside.
+	let solid = $state(false)
+	const sceneData: TicTacToeData = $derived({ board, winning: gameState === State.Won ? winningKeys : [], over: gameState !== State.Playing })
+	const loadScene = () => import("./lib/scene3d").then((m) => m.createTicTacToeScene)
+
+	/** The result card waits a beat so the winning pieces can lift first. */
+	let resultShown = $state(false)
+	$effect(() => {
+		if (gameState === State.Playing) {
+			resultShown = false
+			return
+		}
+		const quick = !solid || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+		const id = setTimeout(() => (resultShown = true), quick ? 0 : 900)
+		return () => clearTimeout(id)
+	})
 	const winningKeySet = $derived(new Set(winningKeys))
 	const winIndexByKey = $derived(new Map(winningKeys.map((k, i) => [k, i])))
 
@@ -765,7 +784,9 @@
 								{o === "win" ? "W" : o === "draw" ? "D" : "L"}
 							</span>
 						{/if}
-						{#if col !== Move.Empty}
+						{#if col !== Move.Empty && solid}
+							<span class="hidden">{col}</span>
+						{:else if col !== Move.Empty}
 							<Icon move={col} />
 						{:else if gameState === State.Playing}
 							{@const locked = local ? false : vsCpu ? turn !== settings.side : !roomCode || Boolean(youAre && !yourTurn)}
@@ -789,7 +810,12 @@
 				{/each}
 			{/each}
 
-			{#if showWinLine}
+			{#if boardEl}
+				<!-- The pieces in 3D; reaches above the board for their height. -->
+				<Scene3D load={loadScene} data={sceneData} anchor={boardEl} class="absolute z-20" style="inset: -60px -24px 0 0;" onReady={(ok) => (solid = ok)} />
+			{/if}
+
+			{#if showWinLine && !solid}
 				<svg class="winline" aria-hidden="true">
 					<line x1={winLine.x1} y1={winLine.y1} x2={winLine.x2} y2={winLine.y2} class="winline-stroke" />
 				</svg>
@@ -810,7 +836,7 @@
 				</div>
 			{/if}
 
-			{#if gameState !== State.Playing}
+			{#if gameState !== State.Playing && resultShown}
 				<div class="absolute inset-0 z-50 grid place-items-center p-3">
 					<div class="absolute inset-0 bg-ink/70"></div>
 					<div class={`arc-panel animate-pop-in relative w-full p-5 text-center ${gameState === State.Won ? (winner === Move.X ? "tone-pink" : "tone-cyan") : "tone-violet"}`}>
