@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ROWS, SIZE, coord } from "../lib/game"
+	import { SCENE_MARGIN } from "../lib/sceneFrame"
 	import type { CellLook } from "../lib/view"
 	import ShipLayer, { type GhostShip, type ShipOnBoard } from "./ShipLayer.svelte"
 
@@ -23,6 +24,10 @@
 	let models = $state(false)
 
 	const idx = Array.from({ length: SIZE }, (_, i) => i)
+
+	// The 3D layer's edges, in cells (plus the 1px gaps between them) past the board.
+	const reach = (cells: number) => `calc((var(--c) + 1px) * -${cells})`
+	const layerInset = `${reach(SCENE_MARGIN.top)} ${reach(SCENE_MARGIN.right)} ${reach(SCENE_MARGIN.bottom)} ${reach(SCENE_MARGIN.left)}`
 
 	const describe = (r: number, c: number, l: CellLook) =>
 		`${coord(r, c)}${l.sunk ? ", sunk" : l.hit ? ", hit" : l.miss ? ", miss" : l.ship ? ", ship" : ""}`
@@ -48,7 +53,10 @@
 				${l.last ? "outline-2 -outline-offset-2 outline-neon-yellow" : ""}`}
 			{#snippet mark()}
 				{#if l.hit}
-					<span class={`relative z-20 block size-[55%] rotate-45 bg-neon-red shadow-[0_0_8px_var(--color-neon-red)] ${l.last ? "animate-pop-in" : ""}`}></span>
+					<!-- Smaller over a 3D ship, so its fire shows. -->
+					<span
+						class={`relative z-20 block rotate-45 bg-neon-red shadow-[0_0_8px_var(--color-neon-red)] ${models && (l.ship || l.sunk) ? "size-[26%] opacity-80" : "size-[55%]"} ${l.last ? "animate-pop-in" : ""}`}
+					></span>
 				{:else if l.miss}
 					<span class="relative z-20 block size-[22%] bg-dim/70"></span>
 				{/if}
@@ -74,9 +82,9 @@
 	{/each}
 
 	{#if ships}
-		<!-- Over the 10 × 10 cells, reaching half a cell past each edge for leaning masts;
+		<!-- Over the 10 × 10 cells, reaching past the edges for leaning masts and smoke;
 			above the water and below the hit and miss marks. -->
-		<div class="pointer-events-none absolute z-10" style="grid-column: 2 / span 10; grid-row: 2 / span 10; inset: calc(var(--c) * -0.5);">
+		<div class="pointer-events-none absolute z-10" style="grid-column: 2 / span 10; grid-row: 2 / span 10; inset: {layerInset};">
 			<ShipLayer {ships} {ghost} onReady={(ok) => (models = ok)} />
 		</div>
 	{/if}

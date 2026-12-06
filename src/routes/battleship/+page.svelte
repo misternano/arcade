@@ -406,11 +406,15 @@
 	// Ships drawn as 3D models: your fleet in full, the enemy's only once sunk (or all of it when the game ends).
 	const placedShips = $derived(fleet.map((p) => ({ p, sunk: false })))
 	const placementGhost = $derived(preview ? { p: preview.p, ok: preview.ok } : null)
-	const ownShips = $derived(seas[viewer].fleet.map((p) => ({ p, sunk: isSunk(seas[viewer], p) })))
+	/** A ship as drawn on `sea`: sunk or not, and which of its squares (from the bow) are burning. */
+	const onBoard = (sea: SeaState, p: Placement) => ({
+		p,
+		sunk: isSunk(sea, p),
+		hits: placementCells(p).flatMap(([r, c], i) => (sea.shots[r][c] === "hit" ? [i] : []))
+	})
+	const ownShips = $derived(seas[viewer].fleet.map((p) => onBoard(seas[viewer], p)))
 	const enemyShips = $derived(
-		seas[target].fleet
-			.filter((p) => phase === "over" || isSunk(seas[target], p))
-			.map((p) => ({ p, sunk: isSunk(seas[target], p) }))
+		seas[target].fleet.filter((p) => phase === "over" || isSunk(seas[target], p)).map((p) => onBoard(seas[target], p))
 	)
 
 	const targetLocked = (r: number, c: number) =>
