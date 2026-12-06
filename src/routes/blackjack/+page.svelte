@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from "svelte"
 	import { get } from "svelte/store"
-	import { Hand, Chip } from "./components"
+	import { Hand } from "./components"
+	import { Chip } from "../components"
 	import { createBlackjackStore, handValue, outcomeMessage, isTenValue, type GameRules, type GameState, type Outcome } from "./lib/util"
 	import { HandCoins } from "@lucide/svelte"
-	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "#lib/storage.ts";
+	import { balance, chips as wallet, claimRefill, earn, REFILL_TO, spend } from "#lib/wallet.ts";
 	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
 	import { incrementAchievementProgress, markAchievementProgress, readAchievementProgress, unlockAchievement, unlockBlackjackChipAchievements } from "#lib/achievements.ts";
 
@@ -12,13 +13,11 @@
 		stopDebug = watchDebugFlag("blackjack", (next) => {
 			if (next !== debug) debug = next;
 		});
-		try {
-			chips = readNumberStorage(STORAGE_KEYS.games.blackjack.chips, 1000, { min: 0 })
-			writeNumberStorage(STORAGE_KEYS.games.blackjack.chips, chips)
-		} catch (_) {
-			console.error("[Error mounting blackjack:chips] ",_)
-		}
+		// The bankroll is the arcade-wide chip balance.
+		const stopWallet = wallet.subscribe((n) => (chips = n))
+		bet = Math.max(1, Math.min(bet, chips || 1))
 		console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem;width:100%;");
+		return stopWallet
 	})
 
 	const MAX_TOTAL_BET = 1000000
@@ -35,12 +34,11 @@
 	const stateStore = bj.state
 	const rulesStore = bj.rules
 	const playerHandValues = bj.playerHandValues
-	const CHIP_REFILL = 1000
-
 	const refillIfBroke = (): boolean => {
-		if (chips > 0) return false
-		saveChips(CHIP_REFILL)
-		bet = Math.min(bet, CHIP_REFILL, MAX_TOTAL_BET)
+		if (balance() > 0) return false
+		claimRefill()
+		afterChipsChange()
+		bet = Math.min(bet, REFILL_TO, MAX_TOTAL_BET)
 		shimmerChips()
 		return true
 	}
@@ -65,9 +63,9 @@
 	let doubledThisRound = $state(false)
 	let stoodOn17ThisRound = $state(false)
 
-	const saveChips = (n: number) => {
-		chips = n
-		writeNumberStorage(STORAGE_KEYS.games.blackjack.chips, chips)
+	/** Chip achievements, checked whenever a hand moves the balance. */
+	const afterChipsChange = () => {
+		const chips = balance()
 		if (chips < 500) markAchievementProgress("blackjack-dipped-below-500")
 		if (chips >= 1500 && readAchievementProgress("blackjack-dipped-below-500", false)) unlockAchievement("blackjack-comeback-kid")
 		unlockBlackjackChipAchievements(chips)
@@ -144,13 +142,14 @@
 		dealerToken++
 
 		if (refillIfBroke()) {
-			gs = { ...gs, message: "Out of chips — refilled to 1000" }
+			gs = { ...gs, message: `Out of chips — refilled to ${REFILL_TO}` }
 			return
 		}
 
 		const b = clamp(bet, 1, Math.min(MAX_TOTAL_BET, chips))
 		bet = b
-		saveChips(chips - b)
+		if (!spend(b, "Blackjack bet")) return
+		afterChipsChange()
 		bets = [b]
 
 		settled = false
@@ -186,7 +185,8 @@
 		if (!canSplit) return
 		dealerToken++
 
-		saveChips(chips - add)
+		if (!spend(add, "Blackjack split")) return
+		afterChipsChange()
 		bets = bets.slice()
 		bets.splice(gs.activeHand + 1, 0, add)
 
@@ -197,7 +197,8 @@
 		if (!canDouble) return
 		dealerToken++
 
-		saveChips(chips - add)
+		if (!spend(add, "Blackjack double")) return
+		afterChipsChange()
 		bets = bets.slice()
 		bets[gs.activeHand] = add * 2
 		doubledThisRound = true
@@ -227,7 +228,6 @@
 		shimmerChips()
 		shimmerBet()
 
-		const nextChips = chips + payout
 		if (outcome === "player_blackjack") unlockAchievement("blackjack-natural")
 		if (outcome === "push") unlockAchievement("blackjack-push-it")
 		if (outcome === "dealer_bust") incrementAchievementProgress("blackjack-dealer-busts", 5, "blackjack-dealer-problem")
@@ -240,7 +240,8 @@
 		} else {
 			blackjackWinStreak = 0
 		}
-		saveChips(nextChips)
+		earn(payout, "Blackjack")
+		afterChipsChange()
 		settled = true
 	}
 

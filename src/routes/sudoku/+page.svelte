@@ -5,7 +5,9 @@
 	import { onMount, untrack } from "svelte";
 	import { unlockAchievement } from "#lib/achievements.ts";
 	import { debugFlag } from "#lib/debugFlag.svelte.ts";
-	import { DebugPanel } from "../components";
+	import { Chip, CoinGate, DebugPanel } from "../components";
+	import { coinSlot } from "#lib/coinSlot.svelte.ts";
+	import { ECONOMY } from "#lib/economy.ts";
 
 	onMount(() => {
 		console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem");
@@ -24,7 +26,15 @@
 		selectedCol = null
 	}
 
+	// A puzzle costs an entry fee and pays its prize when solved; "play again" takes the next coin.
+	const slot = coinSlot("Sudoku")
+	const STAKES = ECONOMY.sudoku
+
 	const newGame = () => {
+		const solved = hasWon
+		slot.settle(0)
+		if (solved) slot.again(STAKES.fee)
+		else slot.reset()
 		clearSelection()
 		board = generatePuzzleBoard()
 		selectedRow = null
@@ -75,7 +85,7 @@
 	)
 
 	// A row, column or box that has just been finished lifts off the board in a ripple, cell by cell.
-	let lifting = $state<ReadonlyMap<string, number>>(new Map())
+	let lifting = $state<Readonly<Record<string, number>>>({})
 	let seenUnits = new Set<number>()
 	let unitsPrimed = false
 	let liftId = 0
@@ -89,12 +99,12 @@
 				return
 			}
 			if (!fresh.length || still) return
-			const next = new Map<string, number>()
-			for (const i of fresh) UNITS[i].forEach(([r, c], k) => next.set(cellKey(r, c), Math.max(next.get(cellKey(r, c)) ?? 0, k)))
+			const next: Record<string, number> = {}
+			for (const i of fresh) UNITS[i].forEach(([r, c], k) => (next[cellKey(r, c)] = Math.max(next[cellKey(r, c)] ?? 0, k)))
 			lifting = next
 			const id = ++liftId
 			setTimeout(() => {
-				if (id === liftId) lifting = new Map()
+				if (id === liftId) lifting = {}
 			}, 1000)
 		})
 	})
@@ -121,6 +131,7 @@
 	$effect.pre(() => {
 		if (!hasWon) return
 		untrack(() => {
+			slot.settle(STAKES.prize)
 			unlockAchievement("win-sudoku")
 			if (!hadConflict) unlockAchievement("sudoku-clean-board")
 			if (!clearedCell) unlockAchievement("sudoku-no-eraser")
@@ -129,7 +140,7 @@
 	})
 
 	const selectCell = (r: number, c: number) => {
-		if (board[r][c].fixed) return
+		if (slot.waiting || board[r][c].fixed) return
 		selectedRow = r
 		selectedCol = c
 	}
@@ -141,7 +152,7 @@
 	}
 
 	const handleDigitInput = (d: Digit) => {
-		if (selectedRow === null || selectedCol === null) return
+		if (slot.waiting || selectedRow === null || selectedCol === null) return
 		const r = selectedRow
 		const c = selectedCol
 		const cell = board[r][c]
@@ -191,6 +202,7 @@
 	}
 
 	const handleKeydown = (e: KeyboardEvent) => {
+		if (slot.waiting) return
 		if (e.key === " ") {
 			e.preventDefault()
 			noteMode = !noteMode
@@ -274,7 +286,7 @@
 									{@const cell = board[r][c]}
 									{@const selected = selectedRow === r && selectedCol === c}
 									{@const conflict = conflictSet.has(cellKey(r, c))}
-									{@const lift = lifting.get(cellKey(r, c))}
+									{@const lift = lifting[cellKey(r, c)]}
 									<button
 										type="button"
 										data-conflict={conflict || undefined}
@@ -325,13 +337,20 @@
 				{/each}
 			</div>
 
+			<CoinGate {slot} fee={STAKES.fee} prize={`Solve it to win ${STAKES.prize}`} tone="tone-violet" />
+
 			{#if winShown}
 				<div class="absolute inset-0 z-20 grid place-items-center p-4">
 					<div class="absolute inset-0 bg-ink/70"></div>
 					<div class="arc-panel tone-lime animate-pop-in relative p-6 text-center">
 						<h2 class="arc-title text-2xl text-(--tone) sm:text-3xl">Victory</h2>
 						<p class="mt-2 text-2xl leading-none text-phosphor">Grid cleared. Big brain.</p>
-						<button class="arc-btn tone-yellow mt-5" onclick={newGame}>Play Again</button>
+						{#if slot.paid}
+							<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none text-neon-lime">
+								<Chip size={14} class="fill-current" /> +{slot.won ?? 0} chips
+							</p>
+						{/if}
+						<button class="arc-btn tone-yellow mt-5" onclick={newGame}>Play Again{slot.paid ? ` · ${STAKES.fee}` : ""}</button>
 					</div>
 				</div>
 			{/if}

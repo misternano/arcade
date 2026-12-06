@@ -20,7 +20,10 @@
 	import { incrementAchievementProgress, unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { DebugPanel } from "../components"
+	import { Chip, CoinGate, DebugPanel } from "../components"
+	import { coinSlot } from "#lib/coinSlot.svelte.ts"
+	import { ECONOMY } from "#lib/economy.ts"
+	import { earn } from "#lib/wallet.ts"
 	import Scene3D from "#lib/three/Scene3D.svelte"
 	import type { TicTacToeData } from "./lib/scene3d"
 
@@ -49,6 +52,15 @@
 	const local = $derived(settings.mode === "local")
 	const online = $derived(settings.mode === "online")
 	const cpuSide = $derived<Side>(settings.side === "X" ? "O" : "X")
+	// Chips: a game against the CPU takes an entry fee by level and pays out for a win (or a draw). Two
+	// players on one screen play free; beating someone online pays a flat bonus.
+	const slot = coinSlot("Tic-Tac-Toe")
+	const stakes = $derived(ECONOMY.tictactoe[settings.level])
+	/** True once the human has placed a mark this round; before that a settings change refunds the fee. */
+	let movedThisRound = false
+	/** What the last finished online game paid, for the result card. */
+	let onlineBonus = $state(0)
+
 	/** True when the human's last move came from the keyboard, so focus should follow the CPU's reply. */
 	let keyboardPlay = false
 
@@ -110,6 +122,12 @@
 		finishedBoardKey = key
 
 		if (local) unlockAchievement("tictactoe-hot-seat")
+		if (vsCpu) slot.settle(s === State.Draw ? (stakes.draw ?? 0) : w === me ? stakes.prize : 0)
+		onlineBonus = 0
+		if (online && s === State.Won && me && w === me) {
+			onlineBonus = ECONOMY.onlineWin
+			earn(onlineBonus, "Online win")
+		}
 		if (s === State.Won && me && w === me) {
 			unlockAchievement("win-tictactoe")
 			if (opponentThreatSeen) unlockAchievement("tictactoe-comeback-line")
@@ -507,7 +525,21 @@
 	}
 
 
-	const newRound = () => {
+	/**
+	 * A fresh board. Against the CPU, a finished game rolls straight into the next paid (or free) one, a
+	 * game abandoned part-way is lost, and an untouched board keeps its coin. `fromSettings` skips that:
+	 * a settings change sorts out the slot itself.
+	 */
+	const newRound = (fromSettings = false) => {
+		if (vsCpu && !fromSettings) {
+			if (safeEvaluate(board).state !== State.Playing) slot.again(stakes.fee)
+			else if (movedThisRound) {
+				slot.settle(0)
+				slot.reset()
+			}
+		}
+		movedThisRound = false
+		onlineBonus = 0
 		board = emptyBoard()
 		turn = Move.X
 		resetRoundTracking()
@@ -527,9 +559,17 @@
 	const updateSettings = (change: Partial<Settings>) => {
 		const next = { ...settings, ...change }
 		if (next.mode !== "online" && roomCode) leaveRoom()
+		// Leaving a CPU game: an untouched board gets its fee back; one in play is forfeit.
+		if (vsCpu) {
+			if (slot.paid && !movedThisRound) slot.cancel()
+			else {
+				slot.settle(0)
+				slot.reset()
+			}
+		}
 		settings = next
 		writeJsonStorage(SETTINGS_KEY, settings)
-		newRound()
+		newRound(true)
 	}
 
 	/** Places a mark on the on-screen board (vs CPU or 2 players), scoring move achievements for human moves. */
@@ -538,13 +578,14 @@
 		const before = board
 		const after = board.map((row, i) => (i === r ? row.map((cell, j) => (j === c ? mark : cell)) : row.slice()))
 		if (local || mark === settings.side) noteConfirmedMove(before, after, mark)
+		if (vsCpu && mark === settings.side) movedThisRound = true
 		board = after
 		turn = opponentOf(mark)
 	}
 
 	// The CPU answers after a short pause; a new round or mode change cancels a pending reply.
 	$effect(() => {
-		if (!vsCpu || gameState !== State.Playing || turn !== cpuSide) return
+		if (!vsCpu || slot.waiting || gameState !== State.Playing || turn !== cpuSide) return
 		const snapshot = board
 		const mark = cpuSide === "X" ? Move.X : Move.O
 		const level = settings.level
@@ -577,6 +618,7 @@
 	}
 
 	const playAgain = () => (online ? sendReset() : newRound())
+	const cpuGateNote = $derived(`Win ${stakes.prize}` + (stakes.draw ? ` · draw pays ${stakes.draw}` : ""))
 
 	const sendMove = (r: number, c: number) => {
 		if (!roomCode) return
@@ -836,6 +878,10 @@
 				</div>
 			{/if}
 
+			{#if vsCpu}
+				<CoinGate {slot} fee={stakes.fee} prize={cpuGateNote} tone="tone-pink" />
+			{/if}
+
 			{#if gameState !== State.Playing && resultShown}
 				<div class="absolute inset-0 z-50 grid place-items-center p-3">
 					<div class="absolute inset-0 bg-ink/70"></div>
@@ -846,13 +892,19 @@
 						<p class="mt-2 text-2xl leading-none text-phosphor">
 							{gameState !== State.Won ? "Nobody blinks." : cpuWon ? "Beep boop. Again?" : "In your face!"}
 						</p>
+						{#if (vsCpu && slot.paid) || onlineBonus}
+							{@const got = vsCpu ? (slot.won ?? 0) : onlineBonus}
+							<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
+								<Chip size={14} class="fill-current" /> {got ? `+${got} chips` : `−${stakes.fee} chips`}
+							</p>
+						{/if}
 						<button
 							type="button"
 							onclick={playAgain}
 							disabled={awaitingStateAfterReset}
 							class="arc-btn tone-yellow mt-5"
 						>
-							Play Again
+							Play Again{vsCpu && slot.paid ? ` · ${stakes.fee}` : ""}
 						</button>
 					</div>
 				</div>
@@ -916,13 +968,13 @@
 						</button>
 					{/each}
 				</div>
-				<button type="button" class="arc-btn tone-yellow" onclick={newRound}>
+				<button type="button" class="arc-btn tone-yellow" onclick={() => newRound()}>
 					<RotateCcw size={14} strokeWidth={2.5} /> New game
 				</button>
 			</div>
 			<p class="font-pixel-label text-center text-[0.5rem] text-faint">X moves first</p>
 		{:else if local}
-			<button type="button" class="arc-btn tone-yellow" onclick={newRound}>
+			<button type="button" class="arc-btn tone-yellow" onclick={() => newRound()}>
 				<RotateCcw size={14} strokeWidth={2.5} /> New game
 			</button>
 			<p class="font-pixel-label text-center text-[0.5rem] text-faint">Take turns on this screen · X moves first</p>

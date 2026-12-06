@@ -24,7 +24,10 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { DebugPanel, RoomPanel } from "../components"
+	import { Chip, CoinGate, DebugPanel, RoomPanel } from "../components"
+	import { coinSlot } from "#lib/coinSlot.svelte.ts"
+	import { ECONOMY } from "#lib/economy.ts"
+	import { earn } from "#lib/wallet.ts"
 	import Scene3D from "#lib/three/Scene3D.svelte"
 	import type { DotsData } from "./lib/scene3d"
 
@@ -121,7 +124,36 @@
 	const tagOf = (p: Player) => (settings.mode === "cpu" ? (p === 0 ? "1P" : "CPU") : p === 0 ? "1P" : "2P")
 	const toneOf = (p: Player | null) => (p === 0 ? "tone-pink" : p === 1 ? "tone-cyan" : "")
 
+	// Chips: a game against the CPU takes an entry fee by level and pays out for a win (a tie hands the
+	// fee back). Two players on one screen play free; beating someone online pays a flat bonus.
+	const slot = coinSlot("Dots & Boxes")
+	const stakes = $derived(ECONOMY.dotsboxes[settings.level])
+	/** True once the human has drawn a line this game; before that, changing mode or level refunds the fee. */
+	let moved = false
+	let onlineBonus = $state(0)
+
+	/** Settles the coin slot before a new board: see `newGame`. */
+	const leaveCpuGame = (change?: Partial<Settings>) => {
+		if (settings.mode !== "cpu") return
+		const stakesChange = Boolean(change && ((change.mode && change.mode !== "cpu") || (change.level && change.level !== settings.level)))
+		if (stakesChange) {
+			if (slot.paid && !moved) slot.cancel()
+			else {
+				slot.settle(0)
+				slot.reset()
+			}
+		} else if (over) slot.again(stakes.fee)
+		else if (moved) {
+			// Walking away mid-game loses the stake.
+			slot.settle(0)
+			slot.reset()
+		}
+	}
+
 	const newGame = (change?: Partial<Settings>, alternate = false) => {
+		leaveCpuGame(change)
+		moved = false
+		onlineBonus = 0
 		if (change) {
 			if (change.mode && change.mode !== "online") room.leave()
 			settings = { ...settings, ...change }
@@ -149,6 +181,11 @@
 		const counts = scores(final)
 		const mine = counts[as]
 		const theirs = counts[other(as)]
+		if (settings.mode === "cpu") slot.settle(mine > theirs ? stakes.prize : mine === theirs ? (stakes.draw ?? 0) : 0)
+		if (settings.mode === "online" && mine > theirs && !onlineBonus) {
+			onlineBonus = ECONOMY.onlineWin
+			earn(onlineBonus, "Online win")
+		}
 		if (mine === theirs) unlockAchievement("dotsboxes-even-split")
 		if (settings.mode === "local") {
 			unlockAchievement("dotsboxes-hot-seat")
@@ -188,12 +225,13 @@
 			if (!onlineLocked) room.send({ type: "move", kind: line.kind, r: line.r, c: line.c })
 			return
 		}
+		if (settings.mode === "cpu") moved = true
 		commit(line, turn)
 	}
 
 	// The CPU plays one line per tick; each move changes `board`, which schedules its next one if it scored.
 	$effect(() => {
-		if (!cpuTurn) return
+		if (!cpuTurn || slot.waiting) return
 		const snapshot = board
 		const level = settings.level
 		const id = setTimeout(() => {
@@ -366,6 +404,10 @@
 					{/if}
 				</div>
 
+				{#if settings.mode === "cpu"}
+					<CoinGate {slot} fee={stakes.fee} prize={`Win ${stakes.prize}` + (stakes.draw ? ` · a tie refunds ${stakes.draw}` : "")} tone="tone-red" />
+				{/if}
+
 				{#if over}
 					<div class="absolute inset-0 z-30 grid place-items-center p-4">
 						<div class="absolute inset-0 bg-ink/70"></div>
@@ -375,7 +417,15 @@
 								<span class="text-neon-pink">{score[0]}</span> – <span class="text-neon-cyan">{score[1]}</span>
 							</p>
 							<p class="mt-2 text-2xl leading-none text-dim">{result.line}</p>
-							<button type="button" class="arc-btn tone-yellow mt-5" onclick={() => newGame(undefined, true)}>Play Again</button>
+							{#if (settings.mode === "cpu" && slot.paid) || onlineBonus}
+								{@const got = settings.mode === "cpu" ? (slot.won ?? 0) : onlineBonus}
+								<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
+									<Chip size={14} class="fill-current" /> {got ? `+${got} chips` : `−${stakes.fee} chips`}
+								</p>
+							{/if}
+							<button type="button" class="arc-btn tone-yellow mt-5" onclick={() => newGame(undefined, true)}>
+								Play Again{settings.mode === "cpu" && slot.paid ? ` · ${stakes.fee}` : ""}
+							</button>
 						</div>
 					</div>
 				{/if}

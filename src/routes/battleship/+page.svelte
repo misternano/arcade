@@ -33,7 +33,10 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { DebugPanel, RoomPanel } from "../components"
+	import { Chip, DebugPanel, RoomPanel } from "../components"
+	import { coinSlot } from "#lib/coinSlot.svelte.ts"
+	import { ECONOMY } from "#lib/economy.ts"
+	import { chips, earn } from "#lib/wallet.ts"
 
 	type Player = 0 | 1
 	type Mode = "cpu" | "local" | "online"
@@ -187,7 +190,18 @@
 		shuffled = false
 	}
 
+	// Chips: against the CPU, placing ships is free and "Start battle" takes the entry fee (by level); a
+	// win pays the prize, and leaving a battle part-way loses the stake. Hot-seat games are free; beating
+	// someone online pays a flat bonus.
+	const slot = coinSlot("Battleship")
+	const stakes = $derived(ECONOMY.battleship[settings.level])
+	const canAffordFee = $derived($chips >= stakes.fee)
+	let onlineBonus = $state(0)
+
 	const newGame = (change?: Partial<Settings>, alternate = false) => {
+		slot.settle(0)
+		slot.reset()
+		onlineBonus = 0
 		if (change) {
 			if (change.mode && change.mode !== "online") room.leave()
 			settings = { ...settings, ...change }
@@ -261,8 +275,13 @@
 		shuffled = false
 	}
 
-	const confirmFleet = () => {
+	const confirmFleet = (paid = true) => {
 		if (!isFleetComplete(fleet)) return
+		if (settings.mode === "cpu") {
+			if (paid) {
+				if (!slot.insert(stakes.fee)) return
+			} else slot.free()
+		}
 		if (isHuman(placer) && !shuffled) unlockAchievement("battleship-architect")
 
 		if (online) {
@@ -296,6 +315,11 @@
 	// ---------- battle ----------
 
 	const recordWin = (w: Player) => {
+		if (settings.mode === "cpu") slot.settle(w === 0 ? stakes.prize : 0)
+		if (online && w === you && !onlineBonus) {
+			onlineBonus = ECONOMY.onlineWin
+			earn(onlineBonus, "Online win")
+		}
 		if (settings.mode === "local") {
 			unlockAchievement("battleship-pass-and-play")
 			return
@@ -589,11 +613,21 @@
 					<button
 						type="button"
 						class="arc-btn tone-yellow"
-						disabled={!isFleetComplete(fleet) || (online && (!room.code || fleetSent))}
-						onclick={confirmFleet}
+						disabled={!isFleetComplete(fleet) || (online && (!room.code || fleetSent)) || (settings.mode === "cpu" && !canAffordFee)}
+						onclick={() => confirmFleet()}
 					>
-						{online ? (fleetSent ? "Fleet ready" : "Ready") : settings.mode === "cpu" ? "Start battle" : placer === 0 ? "Done — pass to Player 2" : "Done — start battle"}
+						{online
+							? fleetSent ? "Fleet ready" : "Ready"
+							: settings.mode === "cpu"
+								? `Start battle · ${stakes.fee} chips`
+								: placer === 0 ? "Done — pass to Player 2" : "Done — start battle"}
 					</button>
+					{#if settings.mode === "cpu"}
+						<p class="-mt-2 text-center text-lg leading-tight text-neon-lime">Sink the fleet to win {stakes.prize}</p>
+						<button type="button" class="arc-btn arc-btn-ghost tone-violet" disabled={!isFleetComplete(fleet)} onclick={() => confirmFleet(false)}>
+							Free battle (no prize)
+						</button>
+					{/if}
 					<p class="text-lg leading-snug text-faint">
 						Pick a ship, then click where its front goes. R rotates. Click a placed ship to move it.
 					</p>
@@ -619,6 +653,12 @@
 									<p class="mt-3 text-2xl leading-tight text-phosphor">
 										{stats[winner].shots} shots · {accuracy(winner)}% accuracy
 									</p>
+									{#if (settings.mode === "cpu" && slot.paid) || onlineBonus}
+										{@const got = settings.mode === "cpu" ? (slot.won ?? 0) : onlineBonus}
+										<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
+											<Chip size={14} class="fill-current" /> {got ? `+${got} chips` : `−${stakes.fee} chips`}
+										</p>
+									{/if}
 									<button type="button" class="arc-btn tone-yellow mt-5" onclick={() => newGame(undefined, true)}>Play Again</button>
 								</div>
 							</div>

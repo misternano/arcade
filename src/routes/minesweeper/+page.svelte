@@ -4,6 +4,9 @@
 	import { onDestroy, onMount, untrack } from "svelte";
 	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
 	import { unlockAchievement } from "#lib/achievements.ts";
+	import { coinSlot } from "#lib/coinSlot.svelte.ts";
+	import { ECONOMY } from "#lib/economy.ts";
+	import { Chip, CoinGate } from "../components";
 
 	onMount(() => {
 		stopDebug = watchDebugFlag("minesweeper", (next) => {
@@ -25,10 +28,50 @@
 		return () => clearTimeout(id);
 	});
 
+	// Each board costs an entry fee by difficulty and pays its prize for a clear. Custom boards are free
+	// play. Changing difficulty before the first click refunds the fee; a fresh board after that (new
+	// game, new difficulty) forfeits the round and asks for another coin.
+	const slot = coinSlot("Minesweeper");
+	const stakes = $derived(
+		$minesweeper.difficulty.key === "custom" ? null : ECONOMY.minesweeper[$minesweeper.difficulty.key]
+	);
+	let played = false;
+	/** Set by "play again", so the next fresh board takes another coin straight away. */
+	let pendingAgain = false;
+	let lastKey = untrack(() => $minesweeper.difficulty.key);
+	$effect.pre(() => {
+		const key = $minesweeper.difficulty.key;
+		untrack(() => {
+			if (key !== lastKey) {
+				const from = lastKey;
+				lastKey = key;
+				if (slot.paid && !played) slot.cancel();
+				else if (from === "custom") slot.reset();
+			}
+			if (key === "custom" && slot.waiting) slot.free();
+		});
+	});
+
+	/** A fresh board: settle whatever was left of the last one and set the slot for the next. */
+	const freshBoard = () => {
+		slot.settle(0);
+		if (!stakes) slot.free();
+		else if (pendingAgain) slot.again(stakes.fee);
+		else slot.reset();
+		pendingAgain = false;
+		played = false;
+	};
+
+	const playAgain = () => {
+		pendingAgain = true;
+		reset();
+	};
+
 	/** The square last clicked, for the 3D layer's cascades and blasts. */
 	let origin = $state<readonly [number, number] | null>(null);
 
 	const onReveal = (r: number, c: number) => {
+		played = true;
 		origin = [r, c];
 		const cell = $minesweeper.grid[r]?.[c];
 		const safeRemainingBefore = $minesweeper.difficulty.rows * $minesweeper.difficulty.cols - $minesweeper.difficulty.mines - $minesweeper.revealedSafe;
@@ -38,6 +81,7 @@
 		if (safeRemainingBefore === 1 && flagsBefore === $minesweeper.difficulty.mines - 1) unlockAchievement("minesweeper-one-left");
 	};
 	const onFlag = (r: number, c: number) => {
+		played = true;
 		origin = [r, c];
 		const cell = $minesweeper.grid[r]?.[c];
 		minesweeper.flag(r, c);
@@ -88,11 +132,14 @@
 				if (game.status === "ready") {
 					manualFlagsThisGame = 0;
 					resetThisGame = false;
+					freshBoard();
 				}
 				lastStatus = game.status;
 			}
 
+			if (game.status === "lost") slot.settle(0);
 			if (game.status === "won") {
+				slot.settle(stakes?.prize ?? 0);
 				unlockAchievement("win-minesweeper");
 				if (manualFlagsThisGame === 0) unlockAchievement("minesweeper-no-flags");
 				if (!resetThisGame) unlockAchievement("minesweeper-perfect-sweep");
@@ -113,7 +160,7 @@
 			<span>status: {$minesweeper.status}</span>
 		</div>
 		<div class="flex justify-between"><span class="text-dim">cell</span><span>{hoveredLabel}</span></div>
-		<button type="button" onclick={reset} class="arc-btn tone-yellow mt-2 w-full">Reset</button>
+		<button type="button" onclick={playAgain} class="arc-btn tone-yellow mt-2 w-full">Reset</button>
 	</div>
 {/if}
 
@@ -139,6 +186,10 @@
 				{origin}
 			/>
 
+			{#if stakes}
+				<CoinGate {slot} fee={stakes.fee} prize={`Clear it to win ${stakes.prize}`} tone="tone-cyan" />
+			{/if}
+
 			{#if resultShown && ($minesweeper.status === "won" || $minesweeper.status === "lost")}
 				<div class="absolute inset-0 z-20 grid place-items-center p-4">
 					<div class="absolute inset-0 bg-ink/70"></div>
@@ -149,7 +200,14 @@
 						<p class="mt-3 text-2xl leading-none text-phosphor">
 							{$minesweeper.status === "won" ? "Clean sweep. No guesses needed." : "That one was armed."}
 						</p>
-						<button type="button" onclick={reset} class="arc-btn tone-yellow mt-5">Play again</button>
+						{#if slot.paid}
+							<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none {slot.won ? 'text-neon-lime' : 'text-neon-red'}">
+								<Chip size={14} class="fill-current" /> {slot.won ? `+${slot.won} chips` : `−${stakes?.fee ?? 0} chips`}
+							</p>
+						{/if}
+						<button type="button" onclick={playAgain} class="arc-btn tone-yellow mt-5">
+							Play again{slot.paid && stakes ? ` · ${stakes.fee}` : ""}
+						</button>
 					</div>
 				</div>
 			{/if}

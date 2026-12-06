@@ -4,6 +4,7 @@ type ValueOf<T> = T[keyof T];
 
 export const STORAGE_KEYS = {
 	arcade: {
+		chips: "arcade:chips",
 		debug: "arcade:debug",
 		lastGame: "arcade:lastGame",
 		menu: "arcade:menu"

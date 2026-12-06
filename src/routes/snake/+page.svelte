@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { Game } from "./components";
+	import { Chip, CoinGate } from "../components";
+	import { coinSlot } from "#lib/coinSlot.svelte.ts";
+	import { ECONOMY } from "#lib/economy.ts";
 	import { onDestroy, onMount } from "svelte";
 	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "#lib/storage.ts";
 	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
@@ -24,7 +27,10 @@
 
 	type Dir = "YD" | "YU" | "XL" | "XR";
 
-	let gameState = $state<State>(State.Playing);
+	// The board waits, paused, behind the coin slot until a run is paid for or started free.
+	let gameState = $state<State>(State.Paused);
+	const slot = coinSlot("Snake");
+	const FEE = ECONOMY.snake.fee;
 	const squareCount = 20;
 
 	let board = $state(new Array(squareCount).fill(null).map(() => new Array(squareCount).fill(null)));
@@ -112,6 +118,7 @@
 				if (score === 1) unlockAchievement("snake-tiny-appetite");
 				saveHighestScore();
 				gameState = State.End;
+				slot.settle(score * ECONOMY.snake.perApple);
 				return;
 			}
 
@@ -147,6 +154,7 @@
 	};
 
 	const togglePause = () => {
+		if (slot.waiting) return;
 		if (gameState === State.Playing) {
 			pausedThisRun = true;
 			gameState = State.Paused;
@@ -162,7 +170,9 @@
 			highestScore = loadHighestScore();
 			score = 0;
 			pausedThisRun = false;
-			gameState = State.Paused;
+			// Another coin (or another free run) and straight back in; the gate shows if the chips ran out.
+			slot.again(FEE);
+			gameState = slot.waiting ? State.Paused : State.Playing;
 			drawSnake();
 			play();
 		}
@@ -274,7 +284,8 @@
 
 	<div class="relative">
 		<Game highestScore={highestScore} score={score} board={board} headX={snake[0][0]} headY={snake[0][1]} {snake} crashed={gameState === State.End} />
-		{#if gameState === State.Paused || (gameState === State.End && endShown)}
+		<CoinGate {slot} fee={FEE} prize={`${ECONOMY.snake.perApple} chips per apple`} tone="tone-lime" onstart={() => (gameState = State.Playing)} />
+		{#if (gameState === State.Paused && !slot.waiting) || (gameState === State.End && endShown)}
 			<div class="absolute inset-0 z-20 grid place-items-center p-4">
 				<div class="absolute inset-0 bg-ink/70"></div>
 				<div class={`arc-panel animate-pop-in relative w-full max-w-sm p-6 text-center ${gameState === State.Paused ? "tone-lime" : "tone-red"}`}>
@@ -283,9 +294,16 @@
 					</h2>
 					{#if gameState === State.End}
 						<p class="font-pixel-label mt-4 text-[0.55rem] text-neon-yellow">Hi score {highestScore}</p>
+						{#if slot.paid}
+							<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none text-neon-lime">
+								<Chip size={14} class="fill-current" /> +{slot.won ?? 0} chips
+							</p>
+						{:else}
+							<p class="mt-3 text-lg leading-none text-faint">Free play · no chips</p>
+						{/if}
 					{/if}
 					<button type="button" onclick={togglePause} class="arc-btn tone-yellow mt-5">
-						{gameState === State.Paused ? "Resume" : "Play Again"}
+						{gameState === State.Paused ? "Resume" : slot.paid ? `Play Again · ${FEE}` : "Play Again"}
 					</button>
 				</div>
 			</div>

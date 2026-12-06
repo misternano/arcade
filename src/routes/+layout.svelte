@@ -1,7 +1,7 @@
 <script lang="ts">
 	import "../app.css";
 	import { X, Menu, ChevronLeft, ChevronRight, House, CircleQuestionMark, Trophy } from "@lucide/svelte";
-	import { Extrude, NavBarGames } from "./components";
+	import { ChipBadge, Extrude, NavBarGames } from "./components";
 	import { page } from "$app/state";
 	import { normalizePathname, syncLastGameFromPath } from "#lib/game.ts";
 	import { afterNavigate } from "$app/navigation";
@@ -136,6 +136,9 @@
 				</span>
 			{/if}
 		</a>
+		<div class={cn("border-b-2 border-line bg-ink/30", collapsed ? "px-1.5 py-2.5" : "px-4 py-3")}>
+			<ChipBadge compact={collapsed} />
+		</div>
 
 		<nav class="flex-1 overflow-y-auto px-2 pt-4 pb-3" aria-label="Games">
 			<NavBarGames {collapsed} />
@@ -191,6 +194,7 @@
 				<span class="arc-title tone-pink text-[0.6rem] tracking-[0.25em]">Arcade</span>
 			</a>
 
+			<div class="ml-auto"><ChipBadge compact /></div>
 			<button
 				type="button"
 				class="arc-btn arc-btn-ghost tone-cyan px-2.5 py-2"
