@@ -22,9 +22,9 @@
 	} from "./lib/game"
 	import { unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
-	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
+	import { GameRoom, isRecord, pointerWithin } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Token, CoinGate, DebugPanel, RoomPanel } from "../components"
+	import { Token, CoinGate, DebugPanel, PeerCursor, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { earn } from "#lib/wallet.ts"
@@ -109,6 +109,14 @@
 	const onlineLocked = $derived(online && (!room.view || !room.full || turn !== me))
 
 	onDestroy(() => room.leave())
+
+	// Online, each player sees where the other is pointing on the board.
+	const onGridPointer = (e: PointerEvent) => {
+		if (!online || over || !gridEl) return
+		const at = pointerWithin(e, gridEl)
+		if (at) room.aim(at.x, at.y)
+	}
+	const opponent = $derived<Player>(me === 0 ? 1 : 0)
 
 	const over = $derived(isOver(board))
 	const score = $derived(scores(board))
@@ -340,6 +348,9 @@
 			<div class="arc-panel tone-red relative p-3 sm:p-5">
 				<div
 					bind:this={gridEl}
+					role="presentation"
+					onpointermove={onGridPointer}
+					onpointerleave={() => room.unaim()}
 					class="relative grid [--dot:10px] sm:[--dot:12px]"
 					style={`--cell:min(4.75rem, calc((min(86vw, 34rem) - ${board.size + 1} * var(--dot)) / ${board.size})); grid-template-columns:${track}; grid-template-rows:${track};`}
 				>
@@ -401,6 +412,9 @@
 							style="inset: -48px -24px 0 0;"
 							onReady={(ok) => (solid = ok)}
 						/>
+					{/if}
+					{#if online && room.peerCursor && !over}
+						<PeerCursor x={room.peerCursor.x} y={room.peerCursor.y} name={room.peerCursor.name} tag={tagOf(opponent)} tone={toneOf(opponent)} />
 					{/if}
 				</div>
 

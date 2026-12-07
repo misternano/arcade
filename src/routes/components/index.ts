@@ -5,6 +5,7 @@ import CoinGate from "./CoinGate.svelte";
 import DebugPanel from "./DebugPanel.svelte";
 import Extrude from "./Extrude.svelte";
 import NavBarGames from "./NavBarGames.svelte";
+import PeerCursor from "./PeerCursor.svelte";
 import RoomPanel from "./RoomPanel.svelte";
 
 export {
@@ -15,5 +16,6 @@ export {
 	DebugPanel,
 	Extrude,
 	NavBarGames,
+	PeerCursor,
 	RoomPanel
 }

@@ -169,6 +169,19 @@
 
 	onDestroy(() => room.leave())
 
+	// Online, in battle, the defender watches where the shooter is aiming: the shooter's pointer over the
+	// enemy sea shows on the defender's own fleet. Never while placing, so nobody sees where ships go.
+	const sharingAim = $derived(online && phase === "battle")
+	const onEnemyAim = (at: { x: number; y: number } | null) => {
+		if (!sharingAim) return
+		if (at) room.aim(at.x, at.y)
+		else room.unaim()
+	}
+	$effect(() => {
+		if (!sharingAim) room.unaim()
+	})
+	const enemyAim = $derived(sharingAim && room.peerCursor ? { ...room.peerCursor, tag: "AIM", tone: "tone-red" } : null)
+
 	const isHuman = (p: Player) => settings.mode === "local" || p !== CPU
 	const nameOf = (p: Player) =>
 		settings.mode === "cpu"
@@ -641,7 +654,7 @@
 						<p class="font-pixel-label mb-3 text-[0.5rem] text-neon-blue">
 							{settings.mode !== "local" ? "Enemy waters" : `${nameOf(target)}'s waters`}
 						</p>
-						<Sea label="Enemy waters" look={enemyLook} onCell={onTargetCell} isDisabled={targetLocked} ships={enemyShips} shot={enemyShot} />
+						<Sea label="Enemy waters" look={enemyLook} onCell={onTargetCell} isDisabled={targetLocked} ships={enemyShips} shot={enemyShot} onAim={onEnemyAim} />
 
 						{#if phase === "over" && winner !== null}
 							{@const won = settings.mode === "local" || winner === viewer}
@@ -673,7 +686,7 @@
 						<p class="font-pixel-label text-[0.5rem] text-faint">
 							{settings.mode !== "local" ? "Your fleet" : `${nameOf(viewer)}'s fleet`}
 						</p>
-						<Sea label="Your fleet" look={ownLook} small ships={ownShips} shot={ownShot} />
+						<Sea label="Your fleet" look={ownLook} small ships={ownShips} shot={ownShot} peer={enemyAim} />
 						{@render fleetStatus(seas[viewer], "Damage report", true)}
 						<div class="flex items-baseline justify-between gap-3 border-t-2 border-line/60 pt-2">
 							<span class="font-pixel-label text-[0.5rem] text-faint">Accuracy</span>

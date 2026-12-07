@@ -3,6 +3,7 @@
 	import { SCENE_MARGIN } from "../lib/sceneFrame"
 	import type { CellLook } from "../lib/view"
 	import ShipLayer, { type GhostShip, type ShipOnBoard, type ShotOnBoard } from "./ShipLayer.svelte"
+	import { PeerCursor } from "../../components"
 
 	interface Props {
 		label: string
@@ -18,9 +19,23 @@
 		ghost?: GhostShip | null
 		/** The latest shot into this sea, animated as a shell landing. */
 		shot?: ShotOnBoard | null
+		/** The pointer over the 10 × 10 cells, as fractions of them; null once it leaves them. */
+		onAim?: (at: { x: number; y: number } | null) => void
+		/** Another player's pointer to draw over the cells, in the same fractions. */
+		peer?: { x: number; y: number; name: string; tag?: string; tone?: string } | null
 	}
 
-	let { label, look, onCell, onHover, isDisabled, small = false, ships, ghost = null, shot = null }: Props = $props()
+	let { label, look, onCell, onHover, isDisabled, small = false, ships, ghost = null, shot = null, onAim, peer = null }: Props = $props()
+
+	/** Covers just the cells (not the row and column labels), so both players' boards measure alike. */
+	let cellsEl = $state<HTMLDivElement>()
+	const aim = (e: PointerEvent) => {
+		if (!onAim || !cellsEl) return
+		const rect = cellsEl.getBoundingClientRect()
+		const x = (e.clientX - rect.left) / rect.width
+		const y = (e.clientY - rect.top) / rect.height
+		onAim(rect.width > 0 && x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null)
+	}
 
 	/** True once the 3D layer is drawing; until then (or if WebGL is unavailable) ship cells stay shaded. */
 	let models = $state(false)
@@ -40,7 +55,11 @@
 	style="grid-template-columns: repeat(11, var(--c)); grid-template-rows: repeat(11, var(--c));"
 	role="group"
 	aria-label={label}
-	onpointerleave={() => onHover?.(null)}
+	onpointermove={aim}
+	onpointerleave={() => {
+		onHover?.(null)
+		onAim?.(null)
+	}}
 >
 	<span></span>
 	{#each idx as c (c)}
@@ -90,4 +109,10 @@
 			<ShipLayer {ships} {ghost} {shot} onReady={(ok) => (models = ok)} />
 		</div>
 	{/if}
+
+	<div bind:this={cellsEl} class="pointer-events-none absolute inset-0" style="grid-column: 2 / span 10; grid-row: 2 / span 10;" aria-hidden="true">
+		{#if peer}
+			<PeerCursor x={peer.x} y={peer.y} name={peer.name} tag={peer.tag} tone={peer.tone} />
+		{/if}
+	</div>
 </div>

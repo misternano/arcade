@@ -20,7 +20,7 @@
 	import { incrementAchievementProgress, unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Token, CoinGate, DebugPanel } from "../components"
+	import { Token, CoinGate, DebugPanel, PeerCursor } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { earn } from "#lib/wallet.ts"
@@ -864,18 +864,7 @@
 			{/if}
 
 			{#if opponentCursor}
-				<div class="pointer-events-none absolute inset-0 z-40" aria-hidden="true">
-					<div
-						class={`absolute flex items-center gap-1.5 ${markTone(opponentCursor.mark)}`}
-						style={`left:${opponentCursor.x * 100}%; top:${opponentCursor.y * 100}%; transform:translate(-5px,-50%);`}
-					>
-						<div class="size-2.5 border-2 border-black bg-(--tone)" data-cursor-dot></div>
-						<div class="flex items-center gap-1.5 border-2 border-black bg-ink/85 px-1.5 py-0.5 text-base leading-none whitespace-nowrap text-phosphor">
-							<span class="font-pixel text-[0.5rem] text-(--tone)">{opponentCursor.mark}</span>
-							<span>{opponentCursor.name}</span>
-						</div>
-					</div>
-				</div>
+				<PeerCursor x={opponentCursor.x} y={opponentCursor.y} name={opponentCursor.name} tag={opponentCursor.mark} tone={markTone(opponentCursor.mark)} />
 			{/if}
 
 			{#if vsCpu}

@@ -13,6 +13,20 @@ const RECONNECT_DELAYS_MS = [500, 1500, 3000]
 
 export type RoomPlayer = { id: string; name: string; seat: string }
 
+/** Where the other player's pointer is, as a fraction (0–1) of the board both screens share. */
+export type PeerCursor = { id: string; name: string; seat: string; x: number; y: number }
+
+/** A pointer that stops moving stays shown this long; a lost "leave" can't strand it for longer. */
+const CURSOR_STALE_MS = 4000
+
+/** The pointer's spot inside `el`, as fractions of its size (clamped to 0–1); null if `el` has no size. */
+export const pointerWithin = (e: PointerEvent, el: Element) => {
+	const rect = el.getBoundingClientRect()
+	if (rect.width <= 0 || rect.height <= 0) return null
+	const clamp = (n: number) => Math.min(1, Math.max(0, n))
+	return { x: clamp((e.clientX - rect.left) / rect.width), y: clamp((e.clientY - rect.top) / rect.height) }
+}
+
 export const normalizeRoomCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, ROOM_CODE_LENGTH)
 
 const generateRoomCode = () => {
@@ -39,10 +53,16 @@ export class GameRoom<View> {
 
 	readonly full = $derived(this.players.length >= 2)
 	readonly opponent = $derived(this.players.find((p) => p.id !== this.id) ?? null)
+	/** The opponent's pointer over the board, while they are pointing at it. */
+	peerCursor = $state.raw<PeerCursor | null>(null)
 
 	#ws: WebSocket | null = null
 	#retry = 0
 	#timer: ReturnType<typeof setTimeout> | null = null
+	#staleTimer: ReturnType<typeof setTimeout> | null = null
+	#aimFrame = 0
+	#aimAt: { x: number; y: number } | null = null
+	#aiming = false
 
 	/**
 	 * @param parse turns a `state` message into this game's view, or null if it is malformed
@@ -93,7 +113,42 @@ export class GameRoom<View> {
 		return true
 	}
 
+	/**
+	 * Shares this player's pointer with the opponent, at most once a frame. `x` and `y` are fractions of the
+	 * shared board; nothing is sent while the room has no opponent.
+	 */
+	aim(x: number, y: number) {
+		if (!browser || !this.full) return
+		this.#aimAt = { x, y }
+		if (this.#aimFrame) return
+		this.#aimFrame = requestAnimationFrame(() => {
+			this.#aimFrame = 0
+			const at = this.#aimAt
+			if (!at || !this.full || this.#ws?.readyState !== WebSocket.OPEN) return
+			this.#ws.send(JSON.stringify({ type: "cursor", x: at.x, y: at.y }))
+			this.#aiming = true
+		})
+	}
+
+	/** Tells the opponent this player's pointer has left the board. */
+	unaim() {
+		this.#aimAt = null
+		if (this.#aimFrame) cancelAnimationFrame(this.#aimFrame)
+		this.#aimFrame = 0
+		if (!this.#aiming) return
+		this.#aiming = false
+		if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify({ type: "cursor_leave" }))
+	}
+
+	#dropPeerCursor() {
+		if (this.#staleTimer) clearTimeout(this.#staleTimer)
+		this.#staleTimer = null
+		this.peerCursor = null
+	}
+
 	leave() {
+		this.unaim()
+		this.#dropPeerCursor()
 		this.#clearTimer()
 		this.#close()
 		this.code = ""
@@ -115,6 +170,8 @@ export class GameRoom<View> {
 		} catch {}
 		this.players = []
 		this.connecting = false
+		this.#aiming = false
+		this.#dropPeerCursor()
 	}
 
 	#open(code: string) {
@@ -153,6 +210,8 @@ export class GameRoom<View> {
 				this.#ws = null
 				this.connecting = false
 				this.players = []
+				this.#aiming = false
+				this.#dropPeerCursor()
 				if (opened) this.#reconnect(code)
 				else reject(new Error("socket closed before open"))
 			})
@@ -171,11 +230,28 @@ export class GameRoom<View> {
 				if (!view) return
 				const previous = this.view
 				this.players = parsePlayers(message.players)
+				// A pointer whose owner has left the room goes with them.
+				if (this.peerCursor && !this.players.some((p) => p.id === this.peerCursor?.id)) this.#dropPeerCursor()
 				this.view = view
 				this.error = ""
 				this.onView?.(view, previous)
 				return
 			}
+			case "cursor": {
+				const id = String(message.id ?? "")
+				const x = Number(message.x)
+				const y = Number(message.y)
+				if (!id || id === this.id || !Number.isFinite(x) || !Number.isFinite(y)) return
+				if (x < 0 || x > 1 || y < 0 || y > 1) return
+				const seat = String(message.seat ?? message.mark ?? "")
+				this.peerCursor = { id, name: String(message.name ?? "Opponent"), seat, x, y }
+				if (this.#staleTimer) clearTimeout(this.#staleTimer)
+				this.#staleTimer = setTimeout(() => this.#dropPeerCursor(), CURSOR_STALE_MS)
+				return
+			}
+			case "cursor_leave":
+				if (this.peerCursor?.id === String(message.id ?? "")) this.#dropPeerCursor()
+				return
 			case "error":
 				this.error = String(message.message ?? "Something went wrong")
 				return
