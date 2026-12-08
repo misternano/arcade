@@ -15,7 +15,7 @@
 	import { cpuMove, outlooks, type CpuLevel, type Outlook } from "./lib/cpu"
 	import { Icon } from "./components"
 	import { onDestroy, onMount, tick, untrack } from "svelte"
-	import { ArrowBigRight, Circle, Copy, Cpu, Crown, Globe, LoaderCircle, RotateCcw, Users, X } from "@lucide/svelte"
+	import { ArrowBigRight, Circle, Copy, Cpu, Crown, Flag, Globe, LoaderCircle, LogOut, RotateCcw, Users, X } from "@lucide/svelte"
 	import { browser } from "$app/env"
 	import { incrementAchievementProgress, unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
@@ -98,7 +98,9 @@
 	}
 
 	let board = $state<Move[][]>(emptyBoard())
-	// The arcade worker always opens a fresh round with X.
+	/** Online, the mark that gave the round up, if one did: the other mark wins. */
+	let forfeitMark = $state<Mark | null>(null)
+	// Online, the room says whose turn it is (each new round after a played one swaps who starts).
 	let turn = $state<Move>(Move.X)
 	let pendingFocus = false
 
@@ -117,7 +119,7 @@
 	// Runs once per finished board. Win achievements only go to the player who actually won.
 	const recordRoundResult = (s: State, w: Mark | null, b: Move[][], me: "X" | "O" | undefined) => {
 		if (s === State.Playing) return
-		const key = b.flat().map((cell) => cell || "-").join("")
+		const key = b.flat().map((cell) => cell || "-").join("") + (forfeitMark ?? "")
 		if (key === finishedBoardKey) return
 		finishedBoardKey = key
 
@@ -376,6 +378,7 @@
 
 				board = ev.board
 				turn = ev.turn
+				forfeitMark = ev.forfeit
 				players = ev.players
 				awaitingStateAfterReset = false
 				error = ""
@@ -542,6 +545,8 @@
 		onlineBonus = 0
 		board = emptyBoard()
 		turn = Move.X
+		forfeitMark = null
+		forfeitAsk = false
 		resetRoundTracking()
 		error = ""
 	}
@@ -665,7 +670,11 @@
 
 		closeSocket()
 	})
-	const evaluation = $derived(safeEvaluate(board))
+	const evaluation = $derived(
+		forfeitMark
+			? { state: State.Won, winner: opponentOf(forfeitMark) as Mark, winningCells: [] as [number, number][] }
+			: safeEvaluate(board)
+	)
 	const winner = $derived(evaluation.winner ?? undefined)
 	const gameState: State = $derived(evaluation.state)
 	const cpuWon = $derived(vsCpu && gameState === State.Won && winner === cpuSide)
@@ -716,6 +725,21 @@
 	})
 
 	const opponentPresent = $derived(players.length >= MAX_PLAYERS)
+	/** An online round both players are in and someone has moved in: its options stay shut until it ends. */
+	const inMatch = $derived(online && opponentPresent && gameState === State.Playing && !isEmptyBoard(board))
+	/** Forfeiting asks once more before giving the round away. */
+	let forfeitAsk = $state(false)
+	$effect(() => {
+		if (!inMatch) forfeitAsk = false
+	})
+	const sendForfeit = () => {
+		forfeitAsk = false
+		try {
+			sendJson({ type: "forfeit" })
+		} catch {
+			error = "Could not forfeit"
+		}
+	}
 
 	// Drop the ghost cursor as soon as its owner is no longer in the room.
 	$effect(() => {
@@ -879,7 +903,7 @@
 							{gameState !== State.Won ? "Draw" : vsCpu ? (cpuWon ? "CPU wins" : "You win") : local && winner ? `${nameFor(winner)} wins` : `${winner} wins`}
 						</h2>
 						<p class="mt-2 text-2xl leading-none text-phosphor">
-							{gameState !== State.Won ? "Nobody blinks." : cpuWon ? "Beep boop. Again?" : "In your face!"}
+							{forfeitMark ? (forfeitMark === youAre ? "You forfeited." : `${nameFor(forfeitMark)} forfeited.`) : gameState !== State.Won ? "Nobody blinks." : cpuWon ? "Beep boop. Again?" : "In your face!"}
 						</p>
 						{#if (vsCpu && slot.paid) || onlineBonus}
 							{@const got = vsCpu ? (slot.won ?? 0) : onlineBonus}
@@ -904,6 +928,8 @@
 	</div>
 
 	<section class="arc-panel tone-pink mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-5" aria-label="Game options">
+		<!-- Shut while an online round is under way: forfeit it first. -->
+		<fieldset class="contents" disabled={inMatch}>
 		<div class="flex flex-wrap justify-center gap-2" role="group" aria-label="Opponent">
 			<button
 				type="button"
@@ -930,6 +956,7 @@
 				<Globe size={14} strokeWidth={2.5} /> Online
 			</button>
 		</div>
+		</fieldset>
 
 		{#if vsCpu}
 			<div class="flex flex-wrap items-center justify-center gap-3">
@@ -1016,8 +1043,29 @@
 							<ArrowBigRight size={16} strokeWidth={2.5} />
 						</button>
 					</div>
+				{:else if !inMatch}
+					<button type="button" class="arc-btn arc-btn-ghost tone-red" onclick={leaveRoom}>
+						<LogOut size={14} strokeWidth={2.5} /> Leave
+					</button>
+				{:else if !forfeitAsk}
+					<button type="button" class="arc-btn arc-btn-ghost tone-red" onclick={() => (forfeitAsk = true)} data-forfeit>
+						<Flag size={14} strokeWidth={2.5} /> Forfeit
+					</button>
 				{/if}
 			</div>
+			{#if inMatch && forfeitAsk}
+				<div class="arc-panel tone-red animate-pop-in flex flex-col items-center gap-3 p-4 text-center" role="group" aria-label="Forfeit the match">
+					<p class="text-xl leading-tight text-phosphor">Give up this round? {opponent ?? "Your opponent"} wins.</p>
+					<div class="flex flex-wrap justify-center gap-2.5">
+						<button type="button" class="arc-btn tone-red" onclick={sendForfeit} data-forfeit-confirm>
+							<Flag size={14} strokeWidth={2.5} /> Forfeit
+						</button>
+						<button type="button" class="arc-btn arc-btn-ghost tone-violet" onclick={() => (forfeitAsk = false)}>Keep playing</button>
+					</div>
+				</div>
+			{:else if inMatch}
+				<p class="font-pixel-label text-center text-[0.5rem] leading-loose text-faint">Match in progress · forfeit to change the game or leave</p>
+			{/if}
 
 		{/if}
 

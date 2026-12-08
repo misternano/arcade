@@ -324,7 +324,7 @@
 
 	<div class="mx-auto w-full max-w-xl space-y-5">
 		<div class="flex flex-wrap items-center justify-between gap-3">
-			<p class="min-h-7 text-2xl leading-none text-phosphor">
+			<p class="flex h-[2lh] min-w-0 flex-1 items-center text-2xl leading-tight text-phosphor">
 				{#if gs.round === "dealer"}
 					<span>Dealer playing</span><span class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
 				{:else}

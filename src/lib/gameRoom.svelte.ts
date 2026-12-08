@@ -130,6 +130,11 @@ export class GameRoom<View> {
 		})
 	}
 
+	/** Gives up the match under way: the opponent wins, and both players can then start a new one. */
+	forfeit() {
+		return this.send({ type: "forfeit" })
+	}
+
 	/** Tells the opponent this player's pointer has left the board. */
 	unaim() {
 		this.#aimAt = null
@@ -278,4 +283,4 @@ export class GameRoom<View> {
 }
 
 /** What a room panel needs from a room, whatever its game. */
-export type RoomControls = Pick<GameRoom<unknown>, "code" | "name" | "opponent" | "error" | "connecting" | "create" | "join" | "leave">
+export type RoomControls = Pick<GameRoom<unknown>, "code" | "name" | "opponent" | "error" | "connecting" | "create" | "join" | "leave" | "forfeit">

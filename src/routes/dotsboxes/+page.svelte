@@ -53,13 +53,15 @@
 	let starter: Player = 0
 	let lastKey = $state<string | null>(null)
 	let lastClosed = $state(0)
+	/** Online, the player who gave the round up, if one did. */
+	let forfeited = $state<Player | null>(null)
 	/** Boxes closed by the player whose turn it is, across their consecutive moves. */
 	let turnBoxes = 0
 
 	// ---------- online ----------
 
 	type LastMove = Line & { player: Player; closed: number }
-	type OnlineView = Board & { you: Player; turn: Player; last: LastMove | null; over: boolean }
+	type OnlineView = Board & { you: Player; turn: Player; last: LastMove | null; over: boolean; forfeit: Player | null }
 
 	const asPlayer = (v: unknown): Player | null => (v === 0 || v === 1 ? v : null)
 	const isOwnerGrid = (v: unknown): v is (Player | null)[][] =>
@@ -76,7 +78,7 @@
 			raw && lastPlayer !== null && (raw.kind === "h" || raw.kind === "v")
 				? { kind: raw.kind, r: Number(raw.r), c: Number(raw.c), player: lastPlayer, closed: Number(raw.closed) || 0 }
 				: null
-		return { size: m.size, h: m.h, v: m.v, boxes: m.boxes, you, turn, last, over: m.over === true }
+		return { size: m.size, h: m.h, v: m.v, boxes: m.boxes, you, turn, last, over: m.over === true, forfeit: asPlayer(m.forfeit) }
 	}
 
 	const drawnCount = (b: Board) => [...b.h, ...b.v].flat().filter((x) => x !== null).length
@@ -86,6 +88,14 @@
 		turn = next.turn
 		lastKey = next.last ? lineKey(next.last) : null
 		lastClosed = next.last?.closed ?? 0
+		forfeited = next.forfeit
+
+		// A forfeit ends the round without a line: the player still in it wins.
+		if (next.forfeit !== null && previous && previous.forfeit === null) {
+			turnBoxes = 0
+			if (next.forfeit !== next.you) recordForfeitWin()
+			return
+		}
 
 		// Score achievements once per move: a state with exactly one more line than the last one seen.
 		const fresh = previous && drawnCount(next) === drawnCount(previous) + 1
@@ -118,7 +128,9 @@
 	}
 	const opponent = $derived<Player>(me === 0 ? 1 : 0)
 
-	const over = $derived(isOver(board))
+	const over = $derived(isOver(board) || forfeited !== null)
+	/** An online round both players are in and someone has moved in: its options stay shut until it ends. */
+	const inMatch = $derived(online && room.full && !over && drawnCount(board) > 0)
 	const score = $derived(scores(board))
 	const cpuTurn = $derived(settings.mode === "cpu" && turn === CPU && !over)
 	const isHuman = (p: Player) => settings.mode === "local" || p !== CPU
@@ -178,6 +190,7 @@
 		lastKey = null
 		lastClosed = 0
 		turnBoxes = 0
+		forfeited = null
 	}
 
 	onMount(() => {
@@ -204,6 +217,14 @@
 		if (settings.mode === "online" || settings.level !== "hard") return
 		if (mine - theirs >= 5) unlockAchievement("dotsboxes-landslide")
 		if (final.size === 5) unlockAchievement("dotsboxes-big-board")
+	}
+
+	const recordForfeitWin = () => {
+		if (!onlineBonus) {
+			onlineBonus = ECONOMY.onlineWin
+			earn(onlineBonus, "Online win")
+		}
+		unlockAchievement("win-dotsboxes")
 	}
 
 	const commit = (line: Line, player: Player) => {
@@ -253,6 +274,7 @@
 	const status = $derived.by(() => {
 		if (online && !room.code) return "Create or join a room"
 		if (online && !room.full) return "Waiting for opponent…"
+		if (forfeited !== null) return forfeited === me ? "You forfeited" : `${nameOf(forfeited)} forfeited`
 		if (over) return "Game over"
 		if (cpuTurn) return "CPU is thinking…"
 		const who = settings.mode === "cpu" || (online && turn === me) ? "Your" : `${nameOf(turn)}'s`
@@ -260,6 +282,15 @@
 	})
 
 	const result = $derived.by(() => {
+		if (forfeited !== null) {
+			const winner = other(forfeited)
+			const won = winner === me
+			return {
+				title: won ? "You win" : `${nameOf(winner)} wins`,
+				tone: toneOf(winner),
+				line: won ? `${nameOf(forfeited)} forfeited.` : "You forfeited."
+			}
+		}
 		const [a, b] = score
 		if (a === b) return { title: "Tie game", tone: "tone-violet", line: "Dead even. Run it back?" }
 		const winner: Player = a > b ? 0 : 1
@@ -297,7 +328,7 @@
 		board,
 		lastKey,
 		over,
-		winner: over && score[0] !== score[1] ? (score[0] > score[1] ? 0 : 1) : null
+		winner: forfeited !== null ? other(forfeited) : over && score[0] !== score[1] ? (score[0] > score[1] ? 0 : 1) : null
 	})
 	const loadScene = () => import("./lib/scene3d").then((m) => m.createDotsScene)
 
@@ -343,7 +374,7 @@
 		<div class="lg:justify-self-end">{@render playerCard(0)}</div>
 
 		<div class="col-span-2 row-start-2 flex flex-col items-center gap-3 lg:col-span-1 lg:col-start-2 lg:row-start-1">
-			<p class="min-h-7 text-2xl leading-none text-phosphor" aria-live="polite">&gt; {status}</p>
+			<p class="grid h-[2lh] place-items-center text-center text-2xl leading-tight text-phosphor" aria-live="polite"><span class="line-clamp-2">&gt; {status}</span></p>
 
 			<div class="arc-panel tone-red relative p-3 sm:p-5">
 				<div
@@ -450,6 +481,8 @@
 	</div>
 
 	<section class="arc-panel tone-red mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-4 sm:p-5" aria-label="Game options">
+		<!-- Shut while an online match is under way: forfeit it first (see the room panel). -->
+		<fieldset class="contents" disabled={inMatch}>
 		<div class="flex flex-wrap items-center justify-center gap-3">
 			<div class="flex flex-wrap justify-center gap-2" role="group" aria-label="Opponent">
 				<button
@@ -511,9 +544,10 @@
 				<RotateCcw size={14} strokeWidth={2.5} /> New game
 			</button>
 		</div>
+		</fieldset>
 
 		{#if online}
-			<RoomPanel room={room} onCreated={() => room.send({ type: "reset", size: settings.size })} />
+			<RoomPanel room={room} {inMatch} onCreated={() => room.send({ type: "reset", size: settings.size })} />
 		{/if}
 	</section>
 

@@ -22,6 +22,8 @@ export type StateEvent = {
 	turn: Mark;
 	/** Server-authoritative result: a mark, "draw", or null while playing. */
 	winner: Mark | "draw" | null;
+	/** The mark that gave the round up, if one did. */
+	forfeit: Mark | null;
 	players: Player[];
 };
 
@@ -100,7 +102,7 @@ export const parseServerMessage = (data: unknown, now = Date.now()): ServerEvent
 			const turn = asMark(msg.turn);
 			if (!board || !turn) return null;
 			const winner = msg.winner === "draw" ? "draw" : asMark(msg.winner);
-			return { type: "state", board, turn, winner, players: normalizePlayers(msg.players) };
+			return { type: "state", board, turn, winner, forfeit: asMark(msg.forfeit), players: normalizePlayers(msg.players) };
 		}
 		case "cursor": {
 			const id = asString(msg.id);

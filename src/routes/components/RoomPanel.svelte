@@ -1,15 +1,25 @@
 <script lang="ts">
-	import { ArrowBigRight, Copy, LoaderCircle, LogOut } from "@lucide/svelte"
+	import { ArrowBigRight, Copy, Flag, LoaderCircle, LogOut } from "@lucide/svelte"
 	import { ROOM_CODE_LENGTH, normalizeRoomCode, type RoomControls } from "#lib/gameRoom.svelte.ts"
 
 	interface Props {
 		room: RoomControls
 		/** Runs after this player opens a new room. */
 		onCreated?: () => void
+		/**
+		 * True while a match is under way against the opponent. Leaving is swapped for a forfeit, and the
+		 * page should keep its other options shut until the match ends.
+		 */
+		inMatch?: boolean
 	}
 
-	let { room, onCreated }: Props = $props()
+	let { room, onCreated, inMatch = false }: Props = $props()
 	let joinCode = $state("")
+	/** Forfeiting asks once more before giving the match away. */
+	let confirming = $state(false)
+	$effect(() => {
+		if (!inMatch) confirming = false
+	})
 
 	const create = async () => {
 		if (await room.create()) onCreated?.()
@@ -33,10 +43,37 @@
 				<span class="text-sm tracking-[0.3em]" data-room-code>{room.code}</span>
 				<Copy size={14} strokeWidth={2.5} />
 			</button>
-			<button type="button" class="arc-btn arc-btn-ghost tone-red" onclick={() => room.leave()}>
-				<LogOut size={14} strokeWidth={2.5} /> Leave
-			</button>
+			{#if !inMatch}
+				<button type="button" class="arc-btn arc-btn-ghost tone-red" onclick={() => room.leave()}>
+					<LogOut size={14} strokeWidth={2.5} /> Leave
+				</button>
+			{:else if !confirming}
+				<button type="button" class="arc-btn arc-btn-ghost tone-red" onclick={() => (confirming = true)} data-forfeit>
+					<Flag size={14} strokeWidth={2.5} /> Forfeit
+				</button>
+			{/if}
 		</div>
+		{#if inMatch && confirming}
+			<div class="arc-panel tone-red animate-pop-in flex flex-col items-center gap-3 p-4 text-center" role="group" aria-label="Forfeit the match">
+				<p class="text-xl leading-tight text-phosphor">Give up this match? {room.opponent?.name ?? "Your opponent"} wins.</p>
+				<div class="flex flex-wrap justify-center gap-2.5">
+					<button
+						type="button"
+						class="arc-btn tone-red"
+						onclick={() => {
+							confirming = false
+							room.forfeit()
+						}}
+						data-forfeit-confirm
+					>
+						<Flag size={14} strokeWidth={2.5} /> Forfeit
+					</button>
+					<button type="button" class="arc-btn arc-btn-ghost tone-violet" onclick={() => (confirming = false)}>Keep playing</button>
+				</div>
+			</div>
+		{:else if inMatch}
+			<p class="font-pixel-label text-center text-[0.5rem] leading-loose text-faint">Match in progress · forfeit to change the game or leave</p>
+		{/if}
 		{#if !room.opponent}
 			<p class="font-pixel-label text-center text-[0.5rem] text-faint">Share the code with a friend</p>
 		{/if}

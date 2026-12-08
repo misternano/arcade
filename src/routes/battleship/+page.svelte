@@ -91,6 +91,8 @@
 		winner: Player | null
 		stats: [Stats, Stats]
 		last: LastShot | null
+		/** The player who gave the round up, if one did. */
+		forfeit: Player | null
 	}
 
 	const asPlayer = (v: unknown): Player | null => (v === 0 || v === 1 ? v : null)
@@ -132,7 +134,8 @@
 			shooter: shooterSeat,
 			winner: asPlayer(m.winner),
 			stats: [m.stats[0] as Stats, m.stats[1] as Stats],
-			last
+			last,
+			forfeit: asPlayer(m.forfeit)
 		}
 	}
 
@@ -160,12 +163,18 @@
 			if (next.stats[next.you].streak >= 3) unlockAchievement("battleship-hot-streak")
 		}
 		if (fresh && next.phase === "over" && next.winner !== null) recordWin(next.winner)
+		// A forfeit ends the round without a shot.
+		if (next.forfeit !== null && previous && previous.forfeit === null && next.winner !== null) recordWin(next.winner)
 	}
 
 	const room = new GameRoom<OnlineView>("battleship", parseView, onView)
 	const online = $derived(settings.mode === "online")
 	const you = $derived<Player>(room.view?.you ?? 0)
 	const fleetSent = $derived(online && room.view?.phase === "placing" && room.view.ready[room.view.you])
+	/** The player who forfeited the online round, if one did. */
+	const forfeited = $derived(online ? (room.view?.forfeit ?? null) : null)
+	/** An online battle both players are in: its options stay shut until it ends (or someone forfeits). */
+	const inMatch = $derived(online && room.full && room.view?.phase === "battle")
 
 	onDestroy(() => room.leave())
 
@@ -499,6 +508,7 @@
 					shot.sunk ? `sank ${shot.shooter === v.you ? `${them}'s` : "your"} ${shipById(shot.sunk).name}!` : shot.mark === "hit" ? "Hit!" : "Miss."
 				}`
 			: ""
+		if (v.forfeit !== null) return v.forfeit === v.you ? "You forfeited" : `${them} forfeited — you win`
 		if (v.phase === "over") return report
 		const next = v.shooter === v.you ? "your shot" : `${them} is taking aim…`
 		return report ? `${report} · ${next[0].toUpperCase()}${next.slice(1)}` : v.shooter === v.you ? "You fire first — pick a target" : `${them} fires first…`
@@ -573,8 +583,9 @@
 			<button type="button" class="arc-btn tone-yellow" onclick={takeOver}>I'm {nameOf(handoff.to)} — ready</button>
 		</section>
 	{:else}
-		<p class="mx-auto mb-5 min-h-7 max-w-3xl text-center text-2xl leading-tight text-phosphor" aria-live="polite">
-			&gt; {cpuTurn ? "CPU is taking aim…" : online ? onlineLog : log}
+		<!-- Always two lines tall, so a longer message never pushes the boards down. -->
+		<p class="mx-auto mb-5 grid h-[2lh] max-w-3xl place-items-center text-center text-2xl leading-tight text-phosphor" aria-live="polite">
+			<span class="line-clamp-2">&gt; {cpuTurn ? "CPU is taking aim…" : online ? onlineLog : log}</span>
 		</p>
 
 		{#if phase === "placing"}
@@ -662,10 +673,14 @@
 								<div class="absolute inset-0 bg-ink/60"></div>
 								<div class={`arc-panel animate-pop-in relative w-full max-w-xs p-5 text-center ${won ? "tone-lime" : "tone-red"}`}>
 									<h2 class="arc-title text-xl text-(--tone) sm:text-2xl">
-										{settings.mode !== "local" ? (winner === viewer ? "Victory" : "Sunk") : `${nameOf(winner)} wins`}
+										{settings.mode !== "local" ? (winner === viewer ? "Victory" : forfeited !== null ? "Forfeited" : "Sunk") : `${nameOf(winner)} wins`}
 									</h2>
 									<p class="mt-3 text-2xl leading-tight text-phosphor">
-										{stats[winner].shots} shots · {accuracy(winner)}% accuracy
+										{#if forfeited !== null}
+											{forfeited === viewer ? "You gave up the battle." : `${nameOf(forfeited)} forfeited.`}
+										{:else}
+											{stats[winner].shots} shots · {accuracy(winner)}% accuracy
+										{/if}
 									</p>
 									{#if (settings.mode === "cpu" && slot.paid) || onlineBonus}
 										{@const got = settings.mode === "cpu" ? (slot.won ?? 0) : onlineBonus}
@@ -704,6 +719,8 @@
 	{/if}
 
 	<section class="arc-panel tone-blue mx-auto mt-10 flex w-full max-w-2xl flex-wrap items-center justify-center gap-3 p-4 sm:p-5" aria-label="Game options">
+		<!-- Shut while an online battle is under way: forfeit it first (see the room panel). -->
+		<fieldset class="contents" disabled={inMatch}>
 		<div class="flex flex-wrap justify-center gap-2" role="group" aria-label="Opponent">
 			<button
 				type="button"
@@ -747,8 +764,9 @@
 		<button type="button" class="arc-btn tone-yellow" onclick={() => newGame()} disabled={online && !room.code}>
 			<RotateCcw size={14} strokeWidth={2.5} /> New game
 		</button>
+		</fieldset>
 		{#if online}
-			<RoomPanel room={room} />
+			<RoomPanel room={room} {inMatch} />
 		{/if}
 	</section>
 </main>
