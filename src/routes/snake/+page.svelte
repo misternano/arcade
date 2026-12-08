@@ -37,7 +37,10 @@
 	let snake = $state<Array<[number, number]>>([[5, 5]]);
 
 	let curDir = $state<Dir>("YD");
-	let queuedDir = $state<Dir | null>(null);
+	/** Turns waiting for the next steps, oldest first, so two quick presses both count. */
+	let turns = $state<Dir[]>([]);
+	const queuedDir = $derived(turns[0] ?? null);
+	const MAX_TURNS = 3;
 
 	let apple: [number, number] | null = null;
 	let highestScore = $state(0);
@@ -62,7 +65,10 @@
 
 	const requestDir = (next: Dir) => {
 		if (gameState !== State.Playing) return;
-		if (!isOpposite(next, curDir)) queuedDir = next;
+		// Each turn is checked against the one before it, so up-then-left reverses in two steps.
+		const last = turns.at(-1) ?? curDir;
+		if (next === last || isOpposite(next, last) || turns.length >= MAX_TURNS) return;
+		turns = [...turns, next];
 	};
 
 	const drawSnake = () => {
@@ -88,9 +94,9 @@
 		if (destroyed) return;
 
 		if (gameState === State.Playing) {
-			if (queuedDir) {
-				curDir = queuedDir;
-				queuedDir = null;
+			if (turns.length) {
+				curDir = turns[0];
+				turns = turns.slice(1);
 			}
 
 			let prevHead: [number, number] = [snake[0][0], snake[0][1]];
@@ -165,7 +171,7 @@
 			board = new Array(squareCount).fill(null).map(() => new Array(squareCount).fill(null));
 			snake = [[5, 5]];
 			curDir = "YD";
-			queuedDir = null;
+			turns = [];
 
 			highestScore = loadHighestScore();
 			score = 0;
@@ -179,12 +185,14 @@
 	};
 
 	const onKeyDown = (e: KeyboardEvent) => {
+		const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
 		const handledKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "w", "s", " "]);
-		if (!handledKeys.has(e.key)) return;
+		if (!handledKeys.has(key) || e.metaKey || e.ctrlKey || e.altKey) return;
 		e.preventDefault();
+		if (e.repeat) return;
 
 		if (gameState === State.Playing) {
-			switch (e.key) {
+			switch (key) {
 				case "ArrowLeft":
 				case "a":
 					requestDir("YU");
@@ -233,7 +241,7 @@
 	// screen column), the same as the arrow keys above: left/right move along Y, up/down along X. A turn
 	// fires as soon as the finger has moved far enough, and the next turn measures from there, so one
 	// continuous stroke can steer round a corner without lifting.
-	const SWIPE_STEP = 24;
+	const SWIPE_STEP = 18;
 	let swipeFrom: { id: number; x: number; y: number } | null = null;
 
 	const onPointerDown = (e: PointerEvent) => {

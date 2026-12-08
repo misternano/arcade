@@ -166,7 +166,8 @@ export const createSnakeScene: SceneFactory<SnakeData> = (o) => {
 		relayout: measure,
 
 		frame: (time, dt) => {
-			const k = o.still ? 1 : Math.min(1, (time - movedAt) / tick)
+			// The glide takes under half a tick, so the board on screen keeps up with the game (and the keys).
+			const k = o.still ? 1 : Math.min(1, (time - movedAt) / (tick * 0.45))
 			const n = Math.min(current.length, MAX)
 			const segment = pitch * 0.84
 			const tall = pitch * 0.62
