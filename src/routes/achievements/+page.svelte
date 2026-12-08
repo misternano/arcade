@@ -83,7 +83,8 @@
 			</div>
 		</header>
 
-		<section class="grid items-start gap-6 lg:grid-cols-[repeat(auto-fit,minmax(30rem,1fr))]">
+		<!-- Masonry: panels flow down columns at least 30rem wide, each sitting right under the one above. -->
+		<section class="gap-6 lg:columns-[30rem] *:mb-6 *:break-inside-avoid">
 			{#each groupedAchievements as group (group.category)}
 				{@const meta = categoryMeta[group.category]}
 				<section class={`arc-panel p-3 sm:p-4 ${meta.tone}`}>
