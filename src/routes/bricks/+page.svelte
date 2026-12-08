@@ -9,7 +9,7 @@
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
 	import { incrementAchievementProgress, unlockAchievement } from "#lib/achievements.ts"
 	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "#lib/storage.ts"
-	import { BALL_R, H, PADDLE_H, PADDLE_Y, POWER_SIZE, W, currentSpeed, launch, newEngine, step, type Engine, type PowerKind, type Status, type Tone } from "./lib/engine"
+	import { BALL_R, BOLT_H, H, PADDLE_H, PADDLE_Y, POWERS, POWER_SIZE, W, currentSpeed, holding, launch, newEngine, step, type Engine, type PowerKind, type Status, type Tone } from "./lib/engine"
 	import type { BricksData } from "./lib/scene3d"
 
 	const STAKES = ECONOMY.bricks
@@ -20,7 +20,7 @@
 	// The engine is a plain object stepped every frame; the page copies out what it shows.
 	let engine: Engine = newEngine()
 	let sceneData = $state.raw<BricksData>({ engine: null })
-	let hud = $state({ score: 0, lives: 3, level: 1, broken: 0, cleared: 0, status: "serve" as Status, wide: 0, slow: 0, balls: 1, earned: 0 })
+	let hud = $state({ score: 0, lives: 3, level: 1, broken: 0, cleared: 0, status: "serve" as Status, wide: 0, slow: 0, laser: 0, catch: 0, fire: 0, barrier: false, holding: false, balls: 1, earned: 0 })
 	let paused = $state(false)
 	let hiScore = $state(0)
 	let newBest = $state(false)
@@ -51,7 +51,7 @@
 		if (!running()) return
 		pressed = e.pointerId
 		target = toField(e.clientX)
-		if (engine.status === "serve") launch(engine)
+		if (engine.status === "serve" || holding(engine)) launch(engine)
 	}
 	const onPointerMove = (e: PointerEvent) => {
 		if (e.pointerType === "mouse" || pressed === e.pointerId) target = toField(e.clientX)
@@ -109,7 +109,7 @@
 				if (engine.broken >= 100) unlockAchievement("bricks-century")
 			} else if (ev.type === "power") {
 				if (engine.mostBalls >= 5) unlockAchievement("bricks-multiball")
-				showBanner(POWER_LABEL[ev.kind], 1000)
+				showBanner(POWER_LABEL(ev.kind), 1000)
 			} else if (ev.type === "clear") {
 				unlockAchievement("win-bricks")
 				if (ev.flawless) unlockAchievement("bricks-flawless")
@@ -124,13 +124,30 @@
 		}
 	}
 
-	const POWER_LABEL: Record<PowerKind, string> = { wide: "Wide paddle!", multi: "Multi-ball!", slow: "Slow-mo!", life: "Extra ball!" }
+	const POWER_LABEL = (kind: PowerKind) => `${POWERS[kind].name}!`
 
 	const syncHud = () => {
 		const e = engine
 		const wide = Math.max(0, Math.ceil(e.wideUntil - e.time))
 		const slow = Math.max(0, Math.ceil(e.slowUntil - e.time))
-		const next = { score: e.score, lives: e.lives, level: e.level, broken: e.broken, cleared: e.cleared, status: e.status, wide, slow, balls: e.balls.length, earned: earned(e) }
+		const left = (until: number) => Math.max(0, Math.ceil(until - e.time))
+		const next = {
+			score: e.score,
+			lives: e.lives,
+			level: e.level,
+			broken: e.broken,
+			cleared: e.cleared,
+			status: e.status,
+			wide,
+			slow,
+			laser: left(e.laserUntil),
+			catch: left(e.catchUntil),
+			fire: left(e.fireUntil),
+			barrier: e.barrier,
+			holding: holding(e),
+			balls: e.balls.length,
+			earned: earned(e)
+		}
 		for (const key in next) {
 			const k = key as keyof typeof next
 			if (hud[k] !== next[k]) {
@@ -164,7 +181,16 @@
 		violet: hex(NEON.violet),
 		red: hex(NEON.red)
 	}
-	const POWER_CSS: Record<PowerKind, string> = { wide: TONE_CSS.lime, multi: TONE_CSS.pink, slow: TONE_CSS.violet, life: TONE_CSS.red }
+	const POWER_CSS: Record<PowerKind, string> = {
+		wide: TONE_CSS.lime,
+		multi: TONE_CSS.pink,
+		slow: TONE_CSS.violet,
+		life: TONE_CSS.red,
+		laser: TONE_CSS.orange,
+		catch: TONE_CSS.cyan,
+		fire: TONE_CSS.yellow,
+		barrier: TONE_CSS.blue
+	}
 
 	/** The flat board: a grid floor always, and the whole game when 3D is not drawing it. */
 	const draw = () => {
@@ -198,6 +224,7 @@
 		ctx.fillStyle = "rgba(255,77,94,0.18)"
 		ctx.fillRect(0, PADDLE_Y + PADDLE_H + 18, W, 2)
 		if (solid) return
+		const fire = engine.time < engine.fireUntil
 
 		const e = engine
 		for (const b of e.bricks) {
@@ -209,11 +236,22 @@
 		ctx.globalAlpha = 1
 		ctx.fillStyle = TONE_CSS.cyan
 		ctx.fillRect(e.paddle.x - e.paddle.w / 2, PADDLE_Y, e.paddle.w, PADDLE_H)
+		ctx.font = "bold 11px monospace"
+		ctx.textAlign = "center"
+		ctx.textBaseline = "middle"
 		for (const p of e.powers) {
 			ctx.fillStyle = POWER_CSS[p.kind]
 			ctx.fillRect(p.x - POWER_SIZE.w / 2, p.y - POWER_SIZE.h / 2, POWER_SIZE.w, POWER_SIZE.h)
+			ctx.fillStyle = hex(NEON.ink)
+			ctx.fillText(POWERS[p.kind].letter, p.x, p.y + 1)
 		}
-		ctx.fillStyle = TONE_CSS.yellow
+		ctx.fillStyle = TONE_CSS.orange
+		for (const bolt of e.bolts) ctx.fillRect(bolt.x - 1.5, bolt.y, 3, BOLT_H)
+		if (e.barrier) {
+			ctx.fillStyle = TONE_CSS.blue
+			ctx.fillRect(0, H - 4, W, 3)
+		}
+		ctx.fillStyle = fire ? TONE_CSS.orange : TONE_CSS.yellow
 		for (const b of e.balls) {
 			ctx.beginPath()
 			ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2)
@@ -276,6 +314,13 @@
 	const debugClear = () => {
 		for (const b of engine.bricks) b.alive = false
 	}
+	/** Drops every power-up in turn, from just above the paddle. */
+	let debugNext = 0
+	const debugPower = () => {
+		const kinds = Object.keys(POWERS) as PowerKind[]
+		const kind = kinds[debugNext++ % kinds.length]!
+		engine.powers.push({ id: engine.nextId++, kind, x: engine.paddle.x, y: PADDLE_Y - 80 })
+	}
 	const debugLife = () => {
 		engine.lives = Math.min(5, engine.lives + 1)
 	}
@@ -288,6 +333,7 @@
 		<div class="mt-2 grid grid-cols-2 gap-2">
 			<button type="button" class="arc-btn tone-yellow" onclick={debugClear}>Clear</button>
 			<button type="button" class="arc-btn tone-yellow" onclick={debugLife}>+1 life</button>
+			<button type="button" class="arc-btn tone-yellow col-span-2" onclick={debugPower} data-debug-power>Drop power-up</button>
 		</div>
 	</DebugPanel>
 {/if}
@@ -322,8 +368,12 @@
 				{/each}
 			</span>
 			<span class="flex items-center gap-2">
-				{#if hud.wide}<span class="text-neon-lime">Wide {hud.wide}s</span>{/if}
-				{#if hud.slow}<span class="text-neon-violet">Slow {hud.slow}s</span>{/if}
+				{#if hud.wide}<span class="text-neon-lime" title="Wide paddle">W {hud.wide}s</span>{/if}
+				{#if hud.slow}<span class="text-neon-violet" title="Slow-mo">S {hud.slow}s</span>{/if}
+				{#if hud.laser}<span class="text-neon-orange" title="Lasers">L {hud.laser}s</span>{/if}
+				{#if hud.catch}<span class="text-neon-cyan" title="Catch">C {hud.catch}s</span>{/if}
+				{#if hud.fire}<span class="text-neon-yellow" title="Fireball">F {hud.fire}s</span>{/if}
+				{#if hud.barrier}<span class="text-neon-blue" title="Barrier">B</span>{/if}
 				{#if slot.paid}
 					<span class="flex items-center gap-1 text-neon-yellow" data-earned><Token size={13} class="fill-current" />+{hud.earned}</span>
 				{:else if slot.practice}
@@ -355,7 +405,7 @@
 						<p class="arc-title tone-yellow animate-pop-in text-2xl text-(--tone) sm:text-3xl" data-banner>{banner}</p>
 					</div>
 				{/if}
-				{#if hud.status === "serve" && !slot.waiting && !paused}
+				{#if (hud.status === "serve" || hud.holding) && !slot.waiting && !paused}
 					<p class="font-pixel-label pointer-events-none absolute inset-x-0 bottom-[3%] z-20 text-center text-[0.5rem] text-neon-cyan">
 						<span class="animate-blink">Tap or Space to launch</span>
 					</p>
@@ -397,5 +447,10 @@
 			Pause
 		</button>
 		<p class="font-pixel-label mt-5 text-center text-[0.5rem] leading-loose text-faint">Drag / ← → / A D · Space launch · P pause</p>
+		<p class="mt-3 flex max-w-md flex-wrap justify-center gap-x-3 gap-y-1 text-center text-base leading-tight text-dim" aria-label="Power-ups">
+			{#each Object.entries(POWERS) as [kind, power] (kind)}
+				<span><span class="font-pixel text-[0.55rem]" style={`color:${POWER_CSS[kind as PowerKind]}`}>{power.letter}</span> {power.name}</span>
+			{/each}
+		</p>
 	</div>
 </main>

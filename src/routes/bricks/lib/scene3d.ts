@@ -6,7 +6,7 @@
  */
 import type * as THREE from "three"
 import { NEON, disposeTree, dropBounce, type Rect, type SceneFactory } from "#lib/three/overlay.ts"
-import { BALL_R, H, PADDLE_H, PADDLE_Y, POWER_SIZE, W, type Engine, type PowerKind, type Tone } from "./engine"
+import { BALL_R, BOLT_H, H, PADDLE_H, PADDLE_Y, POWERS, POWER_SIZE, W, type Engine, type PowerKind, type Tone } from "./engine"
 
 export type BricksData = Readonly<{ engine: Engine | null }>
 
@@ -14,6 +14,7 @@ const MAX_BRICKS = 120
 const MAX_BALLS = 8
 const MAX_POWERS = 8
 const MAX_SHARDS = 360
+const MAX_BOLTS = 24
 const LAYER = 5
 const BASE = 4
 
@@ -27,7 +28,16 @@ const TONE: Record<Tone, number> = {
 	violet: NEON.violet,
 	red: NEON.red
 }
-const POWER_TONE: Record<PowerKind, number> = { wide: NEON.lime, multi: NEON.pink, slow: NEON.violet, life: NEON.red }
+const POWER_TONE: Record<PowerKind, number> = {
+	wide: NEON.lime,
+	multi: NEON.pink,
+	slow: NEON.violet,
+	life: NEON.red,
+	laser: NEON.orange,
+	catch: NEON.cyan,
+	fire: NEON.yellow,
+	barrier: NEON.blue
+}
 
 type Shard = {
 	x: number
@@ -110,15 +120,65 @@ export const createBricksScene: SceneFactory<BricksData> = (o) => {
 	})
 
 	// ---------- power-ups ----------
+	// Each capsule wears its letter, so you can tell what's falling.
 	const powerMaterials = new Map<PowerKind, THREE.MeshStandardMaterial>()
+	const powerTextures: THREE.Texture[] = []
+	const letterTexture = (kind: PowerKind) => {
+		const c = document.createElement("canvas")
+		c.width = 128
+		c.height = 64
+		const ctx = c.getContext("2d")
+		if (!ctx) return null
+		ctx.fillStyle = `#${POWER_TONE[kind].toString(16).padStart(6, "0")}`
+		ctx.fillRect(0, 0, 128, 64)
+		ctx.fillStyle = "#0b0a1f"
+		ctx.font = "bold 50px monospace"
+		ctx.textAlign = "center"
+		ctx.textBaseline = "middle"
+		ctx.fillText(POWERS[kind].letter, 64, 36)
+		const tex = new T.CanvasTexture(c)
+		tex.colorSpace = T.SRGBColorSpace
+		powerTextures.push(tex)
+		return tex
+	}
 	const powerMaterial = (kind: PowerKind) => {
 		let m = powerMaterials.get(kind)
 		if (!m) {
-			m = new T.MeshStandardMaterial({ color: POWER_TONE[kind], emissive: POWER_TONE[kind], emissiveIntensity: 0.35, roughness: 0.3 })
+			const map = letterTexture(kind)
+			m = new T.MeshStandardMaterial({
+				color: map ? 0xffffff : POWER_TONE[kind],
+				map,
+				emissive: 0xffffff,
+				emissiveMap: map,
+				emissiveIntensity: map ? 0.45 : 0,
+				roughness: 0.3
+			})
 			powerMaterials.set(kind, m)
 		}
 		return m
 	}
+
+	// ---------- lasers, the barrier, the fireball ----------
+	const boltMaterial = new T.MeshStandardMaterial({ color: 0xffd7b0, emissive: NEON.orange, emissiveIntensity: 1.2 })
+	const bolts = Array.from({ length: MAX_BOLTS }, () => {
+		const m = new T.Mesh(cube, boltMaterial)
+		m.visible = false
+		scene.add(m)
+		return m
+	})
+	const gunMaterial = new T.MeshStandardMaterial({ color: NEON.orange, emissive: 0x6a2a00, roughness: 0.4 })
+	const guns = [-1, 1].map((side) => {
+		const m = new T.Mesh(cube, gunMaterial)
+		m.userData.side = side
+		m.visible = false
+		scene.add(m)
+		return m
+	})
+	const barrierMaterial = new T.MeshStandardMaterial({ color: NEON.blue, emissive: NEON.blue, emissiveIntensity: 0.8, transparent: true, opacity: 0.75 })
+	const barrier = new T.Mesh(cube, barrierMaterial)
+	barrier.visible = false
+	scene.add(barrier)
+	const fireMaterial = new T.MeshStandardMaterial({ color: 0xffd0a0, emissive: NEON.orange, emissiveIntensity: 1.1, roughness: 0.2 })
 	const powers = Array.from({ length: MAX_POWERS }, () => {
 		const m = new T.Mesh(cube, powerMaterial("wide"))
 		m.castShadow = true
@@ -221,13 +281,35 @@ export const createBricksScene: SceneFactory<BricksData> = (o) => {
 		}
 
 		// Balls float a little above the floor so their shadows read.
+		const fire = e.time < e.fireUntil
 		balls.forEach((m, i) => {
 			const b = e.balls[i]
 			m.visible = !!b
 			if (!b) return
-			m.scale.setScalar(BALL_R * s)
+			m.material = fire ? fireMaterial : ballMaterial
+			m.scale.setScalar(BALL_R * s * (fire ? 1.15 + Math.sin(clock * 20 + i) * 0.08 : 1))
 			m.position.set(fx(b.x), BALL_R * s * 1.5, fz(b.y))
 		})
+
+		// Lasers: little cannons on the paddle while they last, and the bolts they fire.
+		const armed = e.time < e.laserUntil
+		for (const g of guns) {
+			g.visible = armed
+			g.position.set(fx(e.paddle.x) + (g.userData.side * (pw / 2 - 6 * s)), ph, fz(PADDLE_Y + PADDLE_H / 2))
+			g.scale.set(4 * s, 6 * s, 4 * s)
+		}
+		bolts.forEach((m, i) => {
+			const b = e.bolts[i]
+			m.visible = !!b
+			if (!b) return
+			m.position.set(fx(b.x), 6 * s, fz(b.y + BOLT_H / 2))
+			m.scale.set(3 * s, 3 * s, BOLT_H * s)
+		})
+		barrier.visible = e.barrier
+		if (e.barrier) {
+			barrier.position.set(fx(W / 2), 0, fz(H - 3))
+			barrier.scale.set(W * s, (3 + Math.sin(clock * 5) * 1) * s, 3 * s)
+		}
 
 		powers.forEach((m, i) => {
 			const p = e.powers[i]
@@ -235,8 +317,9 @@ export const createBricksScene: SceneFactory<BricksData> = (o) => {
 			if (!p) return
 			m.material = powerMaterial(p.kind)
 			m.position.set(fx(p.x), 4 * s + Math.sin(e.time * 6 + p.id) * 2 * s, fz(p.y))
-			m.rotation.set(0, e.time * 3 + p.id, 0)
-			m.scale.set(POWER_SIZE.w * s * 0.8, POWER_SIZE.h * s * 0.8, POWER_SIZE.h * s * 0.8)
+			// A gentle sway rather than a spin, so the letter on top stays readable.
+			m.rotation.set(0, Math.sin(e.time * 4 + p.id) * 0.35, 0)
+			m.scale.set(POWER_SIZE.w * s, POWER_SIZE.h * s * 0.8, POWER_SIZE.h * s * 1.1)
 		})
 
 		// Shards fly up and out, fall, and shrink away.
@@ -275,7 +358,7 @@ export const createBricksScene: SceneFactory<BricksData> = (o) => {
 		bricks.count = 0
 		shardMesh.count = 0
 		paddle.visible = false
-		for (const m of [...caps, ...walls, ...balls, ...powers]) m.visible = false
+		for (const m of [...caps, ...walls, ...balls, ...powers, ...bolts, ...guns, barrier]) m.visible = false
 	}
 	hideAll()
 
@@ -307,6 +390,9 @@ export const createBricksScene: SceneFactory<BricksData> = (o) => {
 		dispose: () => {
 			disposeTree(scene)
 			for (const m of powerMaterials.values()) m.dispose()
+			for (const t of powerTextures) t.dispose()
+			fireMaterial.dispose()
+			ballMaterial.dispose()
 		}
 	}
 }

@@ -22,12 +22,21 @@ const PADDLE_SPEED = 620
 const START_LIVES = 3
 const MAX_LIVES = 5
 const MAX_BALLS = 6
-const POWER_CHANCE = 0.14
+const POWER_CHANCE = 0.18
 const POWER_W = 30
 const POWER_H = 14
 const POWER_FALL = 150
 const WIDE_FOR = 15
 const SLOW_FOR = 10
+const LASER_FOR = 9
+const CATCH_FOR = 18
+const FIRE_FOR = 7
+/** Seconds between laser volleys. */
+const LASER_EVERY = 0.32
+const BOLT_SPEED = 720
+export const BOLT_H = 14
+/** How long a caught ball waits on the paddle before it lets go by itself. */
+const HOLD_FOR = 2.2
 const CLEAR_PAUSE = 1.6
 
 /** Row colours, top to bottom (indexes into the scene's palette). */
@@ -48,9 +57,47 @@ export type Brick = {
 	hitAt: number
 }
 
-export type Ball = { id: number; x: number; y: number; vx: number; vy: number; stuck: boolean }
+export type Ball = {
+	id: number
+	x: number
+	y: number
+	vx: number
+	vy: number
+	stuck: boolean
+	/** Where a caught ball sits along the paddle, from its centre; null for a serve. */
+	held: number | null
+	/** Engine time a caught ball was caught. */
+	heldAt: number
+}
 
-export type PowerKind = "wide" | "multi" | "slow" | "life"
+/** A laser bolt fired up from the paddle. */
+export type Bolt = { id: number; x: number; y: number }
+
+export type PowerKind = "wide" | "multi" | "slow" | "life" | "laser" | "catch" | "fire" | "barrier"
+
+/** What each power-up is called, and the letter on its capsule. */
+export const POWERS: Record<PowerKind, { name: string; letter: string }> = {
+	wide: { name: "Wide paddle", letter: "W" },
+	multi: { name: "Multi-ball", letter: "M" },
+	slow: { name: "Slow-mo", letter: "S" },
+	life: { name: "Extra ball", letter: "+" },
+	laser: { name: "Lasers", letter: "L" },
+	catch: { name: "Catch", letter: "C" },
+	fire: { name: "Fireball", letter: "F" },
+	barrier: { name: "Barrier", letter: "B" }
+}
+
+/** How often each power-up drops, out of the total. */
+const POWER_ODDS: ReadonlyArray<readonly [PowerKind, number]> = [
+	["wide", 20],
+	["multi", 18],
+	["slow", 12],
+	["laser", 15],
+	["catch", 12],
+	["fire", 10],
+	["barrier", 9],
+	["life", 4]
+]
 export type Power = { id: number; kind: PowerKind; x: number; y: number }
 
 export type Status = "serve" | "play" | "clear" | "over"
@@ -62,6 +109,8 @@ export type EngineEvent = Readonly<
 		| { type: "paddle" }
 		| { type: "wall" }
 		| { type: "power"; kind: PowerKind }
+		| { type: "laser" }
+		| { type: "barrier" }
 		| { type: "life-lost" }
 		| { type: "clear"; level: number; flawless: boolean }
 		| { type: "over" }
@@ -95,6 +144,14 @@ export type Engine = {
 	speed: number
 	wideUntil: number
 	slowUntil: number
+	laserUntil: number
+	catchUntil: number
+	fireUntil: number
+	/** A one-time floor under the paddle that bounces the next ball that would be lost. */
+	barrier: boolean
+	bolts: Bolt[]
+	/** Engine time of the next laser volley. */
+	nextVolley: number
 	time: number
 	clearTimer: number
 	livesLostThisLevel: number
@@ -123,7 +180,18 @@ const push = (e: Engine, event: NewEvent) => {
 	if (e.events.length > 96) e.events.splice(0, e.events.length - 96)
 }
 
-const serveBall = (e: Engine): Ball => ({ id: e.nextId++, x: e.paddle.x, y: PADDLE_Y - BALL_R - 1, vx: 0, vy: 0, stuck: true })
+const serveBall = (e: Engine): Ball => ({ id: e.nextId++, x: e.paddle.x, y: PADDLE_Y - BALL_R - 1, vx: 0, vy: 0, stuck: true, held: null, heldAt: 0 })
+
+/** Ends every timed power-up and clears what they left on the field. */
+const clearPowers = (e: Engine) => {
+	e.wideUntil = 0
+	e.slowUntil = 0
+	e.laserUntil = 0
+	e.catchUntil = 0
+	e.fireUntil = 0
+	e.bolts = []
+	e.powers = []
+}
 
 const buildBricks = (e: Engine, level: number): Brick[] => {
 	const layout = LAYOUTS[(level - 1) % LAYOUTS.length]!
@@ -156,10 +224,9 @@ const loadLevel = (e: Engine, level: number) => {
 	e.level = level
 	e.bricks = buildBricks(e, level)
 	e.balls = [serveBall(e)]
-	e.powers = []
+	clearPowers(e)
+	e.barrier = false
 	e.speed = baseSpeed(level)
-	e.wideUntil = 0
-	e.slowUntil = 0
 	e.livesLostThisLevel = 0
 	e.status = "serve"
 	push(e, { type: "level", level })
@@ -180,6 +247,12 @@ export const newEngine = (level = 1): Engine => {
 		speed: baseSpeed(level),
 		wideUntil: 0,
 		slowUntil: 0,
+		laserUntil: 0,
+		catchUntil: 0,
+		fireUntil: 0,
+		barrier: false,
+		bolts: [],
+		nextVolley: 0,
 		time: 0,
 		clearTimer: 0,
 		livesLostThisLevel: 0,
@@ -192,19 +265,25 @@ export const newEngine = (level = 1): Engine => {
 	return e
 }
 
-/** Releases the ball from the paddle. */
+/** Sends a ball off the paddle: a serve at a small random angle, a caught ball the way the paddle would. */
+const letGo = (e: Engine, b: Ball, s: number) => {
+	const angle = b.held === null ? (Math.random() - 0.5) * 0.7 : Math.max(-1, Math.min(1, b.held / (e.paddle.w / 2))) * 1.05
+	b.vx = Math.sin(angle) * s
+	b.vy = -Math.cos(angle) * s
+	b.stuck = false
+	b.held = null
+}
+
+/** Releases the ball from the paddle: the serve, or any balls the Catch power-up is holding. */
 export const launch = (e: Engine) => {
-	if (e.status !== "serve") return
+	if (e.status !== "serve" && e.status !== "play") return
 	const s = currentSpeed(e)
-	for (const b of e.balls) {
-		if (!b.stuck) continue
-		const angle = (Math.random() - 0.5) * 0.7
-		b.vx = Math.sin(angle) * s
-		b.vy = -Math.cos(angle) * s
-		b.stuck = false
-	}
+	for (const b of e.balls) if (b.stuck) letGo(e, b, s)
 	e.status = "play"
 }
+
+/** True while the Catch power-up holds a ball on the paddle. */
+export const holding = (e: Engine) => e.status === "play" && e.balls.some((b) => b.stuck)
 
 export const currentSpeed = (e: Engine) => e.speed * (e.time < e.slowUntil ? 0.68 : 1)
 
@@ -221,7 +300,8 @@ const normalise = (b: Ball, s: number) => {
 }
 
 const damage = (e: Engine, brick: Brick) => {
-	brick.hits--
+	// A fireball breaks whatever it touches outright.
+	brick.hits = e.time < e.fireUntil ? 0 : brick.hits - 1
 	brick.hitAt = e.time
 	if (brick.hits > 0) {
 		e.score += 5
@@ -233,8 +313,9 @@ const damage = (e: Engine, brick: Brick) => {
 	e.score += 10 * brick.maxHits
 	push(e, { type: "break", brick })
 	if (Math.random() < POWER_CHANCE) {
-		const roll = Math.random()
-		const kind: PowerKind = roll < 0.36 ? "wide" : roll < 0.68 ? "multi" : roll < 0.9 || e.lives >= MAX_LIVES ? "slow" : "life"
+		const odds = POWER_ODDS.filter(([kind]) => !(kind === "life" && e.lives >= MAX_LIVES) && !(kind === "barrier" && e.barrier))
+		let roll = Math.random() * odds.reduce((sum, [, n]) => sum + n, 0)
+		const kind = odds.find(([, n]) => (roll -= n) < 0)?.[0] ?? "wide"
 		e.powers.push({ id: e.nextId++, kind, x: brick.x + brick.w / 2, y: brick.y + brick.h / 2 })
 	}
 }
@@ -270,6 +351,15 @@ const moveBall = (e: Engine, b: Ball, h: number, s: number): boolean => {
 		b.y = PADDLE_Y - BALL_R
 		e.speed = Math.min(baseSpeed(e.level) + 110, e.speed + 2.5)
 		push(e, { type: "paddle" })
+		// Catch: the paddle holds the ball until it is launched (or lets go by itself).
+		if (e.time < e.catchUntil) {
+			b.stuck = true
+			b.held = Math.max(-half, Math.min(half, b.x - e.paddle.x))
+			b.heldAt = e.time
+			b.vx = 0
+			b.vy = 0
+			return true
+		}
 	}
 
 	// One brick per step at most, so a ball wedged between two does not flip twice and pass through.
@@ -280,6 +370,11 @@ const moveBall = (e: Engine, b: Ball, h: number, s: number): boolean => {
 		const dx = b.x - cx
 		const dy = b.y - cy
 		if (dx * dx + dy * dy >= BALL_R * BALL_R) continue
+		if (e.time < e.fireUntil) {
+			// A fireball ploughs straight through.
+			damage(e, brick)
+			continue
+		}
 		if (dx === 0 && dy === 0) {
 			// Centre inside the brick (a very fast ball): back out the way it came.
 			b.vy = -b.vy
@@ -296,6 +391,13 @@ const moveBall = (e: Engine, b: Ball, h: number, s: number): boolean => {
 	}
 
 	normalise(b, s)
+	// The barrier saves one ball from the bottom edge, then it's spent.
+	if (e.barrier && b.vy > 0 && b.y + BALL_R >= H - 4) {
+		b.y = H - 4 - BALL_R
+		b.vy = -Math.abs(b.vy)
+		e.barrier = false
+		push(e, { type: "barrier" })
+	}
 	return b.y - BALL_R < H
 }
 
@@ -304,16 +406,23 @@ const catchPower = (e: Engine, kind: PowerKind) => {
 	if (kind === "wide") e.wideUntil = e.time + WIDE_FOR
 	else if (kind === "slow") e.slowUntil = e.time + SLOW_FOR
 	else if (kind === "life") e.lives = Math.min(MAX_LIVES, e.lives + 1)
+	else if (kind === "laser") {
+		e.laserUntil = e.time + LASER_FOR
+		e.nextVolley = e.time
+	} else if (kind === "catch") e.catchUntil = e.time + CATCH_FOR
+	else if (kind === "fire") e.fireUntil = e.time + FIRE_FOR
+	else if (kind === "barrier") e.barrier = true
 	else {
 		// Every ball in play splits in three.
 		const s = currentSpeed(e)
 		const born: Ball[] = []
 		for (const b of e.balls) {
-			if (b.stuck) continue
+			// A serve stays put; a ball the paddle has caught splits off straight up.
+			if (b.stuck && b.held === null) continue
 			for (const turn of [-0.4, 0.4]) {
 				if (e.balls.length + born.length >= MAX_BALLS) break
-				const a = Math.atan2(b.vx, -b.vy) + turn
-				born.push({ id: e.nextId++, x: b.x, y: b.y, vx: Math.sin(a) * s, vy: -Math.cos(a) * s, stuck: false })
+				const a = (b.stuck ? 0 : Math.atan2(b.vx, -b.vy)) + turn
+				born.push({ id: e.nextId++, x: b.x, y: b.y, vx: Math.sin(a) * s, vy: -Math.cos(a) * s, stuck: false, held: null, heldAt: 0 })
 			}
 		}
 		e.balls.push(...born)
@@ -342,12 +451,14 @@ export const step = (e: Engine, dt: number, input: Input) => {
 
 	for (const b of e.balls) {
 		if (!b.stuck) continue
-		b.x = e.paddle.x
+		b.x = e.paddle.x + (b.held ?? 0)
 		b.y = PADDLE_Y - BALL_R - 1
 	}
 
 	if (e.status === "play") {
 		const s = currentSpeed(e)
+		// A caught ball lets go by itself after a moment, so a game can't stall.
+		for (const b of e.balls) if (b.stuck && b.held !== null && e.time - b.heldAt > HOLD_FOR) letGo(e, b, s)
 		// Small enough steps that a ball never skips through a brick or the paddle.
 		const steps = Math.max(1, Math.ceil((s * dt) / (BALL_R * 0.7)))
 		const h = dt / steps
@@ -356,9 +467,7 @@ export const step = (e: Engine, dt: number, input: Input) => {
 		if (!e.balls.length) {
 			e.lives--
 			e.livesLostThisLevel++
-			e.wideUntil = 0
-			e.slowUntil = 0
-			e.powers = []
+			clearPowers(e)
 			push(e, { type: "life-lost" })
 			if (e.lives <= 0) {
 				e.status = "over"
@@ -369,6 +478,20 @@ export const step = (e: Engine, dt: number, input: Input) => {
 			e.status = "serve"
 		}
 	}
+
+	// Lasers: a pair of bolts from the paddle's ends every so often, each breaking into the first brick it meets.
+	if (e.status === "play" && e.time < e.laserUntil && e.time >= e.nextVolley) {
+		e.nextVolley = e.time + LASER_EVERY
+		const edge = e.paddle.w / 2 - 6
+		e.bolts.push({ id: e.nextId++, x: e.paddle.x - edge, y: PADDLE_Y - 2 }, { id: e.nextId++, x: e.paddle.x + edge, y: PADDLE_Y - 2 })
+		push(e, { type: "laser" })
+	}
+	e.bolts = e.bolts.filter((bolt) => {
+		bolt.y -= BOLT_SPEED * dt
+		const hit = e.bricks.find((b) => b.alive && bolt.x >= b.x && bolt.x <= b.x + b.w && bolt.y <= b.y + b.h && bolt.y + BOLT_H >= b.y)
+		if (hit) damage(e, hit)
+		return !hit && bolt.y + BOLT_H > 0
+	})
 
 	// Falling power-ups: caught by the paddle, or gone off the bottom.
 	const half = e.paddle.w / 2
@@ -387,7 +510,7 @@ export const step = (e: Engine, dt: number, input: Input) => {
 		e.status = "clear"
 		e.clearTimer = CLEAR_PAUSE
 		e.balls = []
-		e.powers = []
+		clearPowers(e)
 	}
 }
 
