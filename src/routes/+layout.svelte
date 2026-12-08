@@ -65,7 +65,10 @@
 		dotsboxes: "tone-red",
 		battleship: "tone-blue",
 		horseracing: "tone-yellow",
-		bricks: "tone-pink"
+		bricks: "tone-pink",
+		fourinarow: "tone-yellow",
+		crazyeights: "tone-lime",
+		war: "tone-orange"
 	};
 
 	const currentPath = $derived(normalizePathname(page.url.pathname));

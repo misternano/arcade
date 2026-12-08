@@ -45,6 +45,18 @@ export const STORAGE_KEYS = {
 		bricks: {
 			debug: "bricks:debug",
 			hiScore: "bricks:hiScore"
+		},
+		fourinarow: {
+			debug: "fourinarow:debug",
+			settings: "fourinarow:settings"
+		},
+		crazyeights: {
+			debug: "crazyeights:debug",
+			settings: "crazyeights:settings"
+		},
+		war: {
+			debug: "war:debug",
+			settings: "war:settings"
 		}
 	}
 } as const;

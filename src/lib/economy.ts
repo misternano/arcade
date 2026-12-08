@@ -27,6 +27,16 @@ export const ECONOMY = {
 		hard: { fee: 30, prize: 100 }
 	} satisfies Record<string, Stakes>,
 	bricks: { fee: 10, bricksPerToken: 4, perLevel: 15 },
+	fourinarow: {
+		easy: { fee: 10, prize: 25, draw: 10 },
+		hard: { fee: 30, prize: 120, draw: 40 }
+	} satisfies Record<string, Stakes>,
+	/** By how many CPUs are at the table: more opponents, longer odds, bigger pot. */
+	crazyeights: {
+		1: { fee: 10, prize: 25 },
+		2: { fee: 15, prize: 50 },
+		3: { fee: 20, prize: 80 }
+	} satisfies Record<number, Stakes>,
 	/** Paid for beating a real person online; online games have no entry fee. */
 	onlineWin: 20
 } as const

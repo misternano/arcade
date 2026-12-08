@@ -13,7 +13,10 @@ export type AchievementCategory =
 	| "dotsboxes"
 	| "battleship"
 	| "horseracing"
-	| "bricks";
+	| "bricks"
+	| "fourinarow"
+	| "crazyeights"
+	| "war";
 
 export type Achievement = Readonly<{
 	id: string;
@@ -528,11 +531,107 @@ export const ACHIEVEMENTS: Achievement[] = [
 		title: "Wrecking Crew",
 		description: "Break 500 bricks in all.",
 		category: "bricks"
+	},
+	{
+		id: "win-fourinarow",
+		title: "Four Down",
+		description: "Win a game of Four in a Row.",
+		category: "fourinarow"
+	},
+	{
+		id: "fourinarow-hard",
+		title: "Gravity Wins",
+		description: "Beat the hard CPU at Four in a Row.",
+		category: "fourinarow"
+	},
+	{
+		id: "fourinarow-quick",
+		title: "Fast Four",
+		description: "Win using six discs or fewer.",
+		category: "fourinarow"
+	},
+	{
+		id: "fourinarow-diagonal",
+		title: "On the Slant",
+		description: "Win with a diagonal line.",
+		category: "fourinarow"
+	},
+	{
+		id: "fourinarow-full",
+		title: "Packed House",
+		description: "Fill the whole rack without a winner.",
+		category: "fourinarow"
+	},
+	{
+		id: "fourinarow-hot-seat",
+		title: "Stacked Deck",
+		description: "Finish a two-player game on one screen.",
+		category: "fourinarow"
+	},
+	{
+		id: "win-crazyeights",
+		title: "Out of Cards",
+		description: "Win a game of Crazy Eights.",
+		category: "crazyeights"
+	},
+	{
+		id: "crazyeights-table",
+		title: "Full Table",
+		description: "Beat three CPUs at once.",
+		category: "crazyeights"
+	},
+	{
+		id: "crazyeights-wild-finish",
+		title: "Wild Finish",
+		description: "Go out on an eight.",
+		category: "crazyeights"
+	},
+	{
+		id: "crazyeights-pile-on",
+		title: "Pile On",
+		description: "Make someone draw two.",
+		category: "crazyeights"
+	},
+	{
+		id: "crazyeights-no-draw",
+		title: "Clean Hands",
+		description: "Win without drawing a single card.",
+		category: "crazyeights"
+	},
+	{
+		id: "win-war",
+		title: "Victor",
+		description: "Win a game of War.",
+		category: "war"
+	},
+	{
+		id: "war-war",
+		title: "This Means War",
+		description: "Win a war.",
+		category: "war"
+	},
+	{
+		id: "war-double",
+		title: "Double Trouble",
+		description: "Win a war that ties twice in a row.",
+		category: "war"
+	},
+	{
+		id: "war-sweep",
+		title: "Clean Sweep",
+		description: "Win a quick game by 20 cards or more.",
+		category: "war"
+	},
+	{
+		id: "war-comeback",
+		title: "Never Out",
+		description: "Win a classic game after falling to five cards or fewer.",
+		category: "war"
 	}
 ];
 
 const byId = new Map(ACHIEVEMENTS.map((achievement) => [achievement.id, achievement]));
-const gameCategories: AchievementCategory[] = ["tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes", "battleship", "horseracing", "bricks"];
+const gameCategories: AchievementCategory[] = ["tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes", "battleship", "horseracing", "bricks", "fourinarow", "crazyeights", "war"];
 
 export const readAchievement = (id: string): AchievementUnlock | null => {
 	return readJsonStorage<AchievementUnlock | null>(achievementStorageKey(id), null);

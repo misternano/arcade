@@ -1,6 +1,6 @@
 import { setLastGame } from "./lastGame"
 
-export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship" | "horseracing" | "bricks"
+export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship" | "horseracing" | "bricks" | "fourinarow" | "crazyeights" | "war"
 
 export type GameGroup = "solo" | "casino" | "multiplayer"
 
@@ -92,6 +92,30 @@ export const GAMES: GameMeta[] = [
 		path: "/battleship",
 		tagline: "Hide your fleet, call your shots, sink theirs first.",
 		tone: "tone-blue",
+		group: "multiplayer"
+	},
+	{
+		slug: "fourinarow",
+		name: "Four in a Row",
+		path: "/fourinarow",
+		tagline: "Drop discs, stack them up, line up four before they do.",
+		tone: "tone-yellow",
+		group: "multiplayer"
+	},
+	{
+		slug: "crazyeights",
+		name: "Crazy Eights",
+		path: "/crazyeights",
+		tagline: "Match the suit or the rank. Eights are wild. Empty your hand first.",
+		tone: "tone-lime",
+		group: "multiplayer"
+	},
+	{
+		slug: "war",
+		name: "War",
+		path: "/war",
+		tagline: "Flip, compare, take the pile. Ties mean war.",
+		tone: "tone-orange",
 		group: "multiplayer"
 	}
 ] as const
