@@ -15,7 +15,10 @@ export type AchievementCategory =
 	| "horseracing"
 	| "bricks"
 	| "fourinarow"
-	| "crazyeights";
+	| "crazyeights"
+	| "reversi"
+	| "checkers"
+	| "chess";
 
 export type Achievement = Readonly<{
 	id: string;
@@ -596,11 +599,137 @@ export const ACHIEVEMENTS: Achievement[] = [
 		title: "Clean Hands",
 		description: "Win without drawing a single card.",
 		category: "crazyeights"
+	},
+	{
+		id: "win-reversi",
+		title: "Flipped Out",
+		description: "Win a game of Reversi.",
+		category: "reversi"
+	},
+	{
+		id: "reversi-hard",
+		title: "Disc Jockey",
+		description: "Beat the hard CPU at Reversi.",
+		category: "reversi"
+	},
+	{
+		id: "reversi-corners",
+		title: "Four Corners",
+		description: "Win holding all four corners.",
+		category: "reversi"
+	},
+	{
+		id: "reversi-wipeout",
+		title: "Wipeout",
+		description: "Win with none of their discs left on the board.",
+		category: "reversi"
+	},
+	{
+		id: "reversi-avalanche",
+		title: "Avalanche",
+		description: "Flip 8 or more discs in one move.",
+		category: "reversi"
+	},
+	{
+		id: "reversi-hot-seat",
+		title: "Table for Two",
+		description: "Finish a two-player game of Reversi on one screen.",
+		category: "reversi"
+	},
+	{
+		id: "win-checkers",
+		title: "King Me",
+		description: "Win a game of Checkers.",
+		category: "checkers"
+	},
+	{
+		id: "checkers-hard",
+		title: "Board Boss",
+		description: "Beat the hard CPU at Checkers.",
+		category: "checkers"
+	},
+	{
+		id: "checkers-crown",
+		title: "Crowned",
+		description: "Get one of your pieces crowned.",
+		category: "checkers"
+	},
+	{
+		id: "checkers-double",
+		title: "Double Jump",
+		description: "Take two pieces in one move.",
+		category: "checkers"
+	},
+	{
+		id: "checkers-triple",
+		title: "Hat Trick",
+		description: "Take three or more pieces in one move.",
+		category: "checkers"
+	},
+	{
+		id: "checkers-flawless",
+		title: "Clean Slate",
+		description: "Win without losing a single piece.",
+		category: "checkers"
+	},
+	{
+		id: "checkers-hot-seat",
+		title: "Kitchen Table",
+		description: "Finish a two-player game of Checkers on one screen.",
+		category: "checkers"
+	},
+	{
+		id: "win-chess",
+		title: "Checkmate",
+		description: "Win a game of Chess.",
+		category: "chess"
+	},
+	{
+		id: "chess-hard",
+		title: "Grandmaster",
+		description: "Beat the hard CPU at Chess.",
+		category: "chess"
+	},
+	{
+		id: "chess-castle",
+		title: "Castle Keep",
+		description: "Castle your king.",
+		category: "chess"
+	},
+	{
+		id: "chess-en-passant",
+		title: "En Passant",
+		description: "Take a pawn en passant.",
+		category: "chess"
+	},
+	{
+		id: "chess-promote",
+		title: "Promotion",
+		description: "Promote a pawn.",
+		category: "chess"
+	},
+	{
+		id: "chess-knight-promo",
+		title: "Knight Time",
+		description: "Promote a pawn to a knight.",
+		category: "chess"
+	},
+	{
+		id: "chess-blitz",
+		title: "Blitz",
+		description: "Win a game of Chess in 25 moves or fewer.",
+		category: "chess"
+	},
+	{
+		id: "chess-hot-seat",
+		title: "Over the Board",
+		description: "Finish a two-player game of Chess on one screen.",
+		category: "chess"
 	}
 ];
 
 const byId = new Map(ACHIEVEMENTS.map((achievement) => [achievement.id, achievement]));
-const gameCategories: AchievementCategory[] = ["tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes", "battleship", "horseracing", "bricks", "fourinarow", "crazyeights"];
+const gameCategories: AchievementCategory[] = ["tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes", "battleship", "horseracing", "bricks", "fourinarow", "crazyeights", "reversi", "checkers", "chess"];
 
 export const readAchievement = (id: string): AchievementUnlock | null => {
 	return readJsonStorage<AchievementUnlock | null>(achievementStorageKey(id), null);

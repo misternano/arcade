@@ -67,7 +67,10 @@
 		horseracing: "tone-yellow",
 		bricks: "tone-pink",
 		fourinarow: "tone-yellow",
-		crazyeights: "tone-lime"
+		crazyeights: "tone-lime",
+		reversi: "tone-cyan",
+		checkers: "tone-pink",
+		chess: "tone-violet"
 	};
 
 	const currentPath = $derived(normalizePathname(page.url.pathname));

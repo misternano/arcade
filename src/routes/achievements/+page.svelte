@@ -4,7 +4,7 @@
 	import { ACHIEVEMENTS, achievements, refreshAchievements, unlockAchievement } from "#lib/achievements.ts";
 	import type { AchievementCategory } from "#lib/achievements.ts";
 
-	const categoryOrder: AchievementCategory[] = ["arcade", "tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes", "battleship", "horseracing", "bricks", "fourinarow", "crazyeights"];
+	const categoryOrder: AchievementCategory[] = ["arcade", "tictactoe", "sudoku", "snake", "blackjack", "minesweeper", "dotsboxes", "battleship", "horseracing", "bricks", "fourinarow", "crazyeights", "reversi", "checkers", "chess"];
 
 	const categoryMeta: Record<AchievementCategory, { label: string; eyebrow: string; tone: string }> = {
 		arcade: { label: "Arcade", eyebrow: "Cabinet-wide", tone: "tone-yellow" },
@@ -18,7 +18,10 @@
 		horseracing: { label: "Horse Racing", eyebrow: "Night meeting", tone: "tone-yellow" },
 		bricks: { label: "Brick Breaker", eyebrow: "Wall breaker", tone: "tone-pink" },
 		fourinarow: { label: "Four in a Row", eyebrow: "Stack & connect", tone: "tone-yellow" },
-		crazyeights: { label: "Crazy Eights", eyebrow: "Wild cards", tone: "tone-lime" }
+		crazyeights: { label: "Crazy Eights", eyebrow: "Wild cards", tone: "tone-lime" },
+		reversi: { label: "Reversi", eyebrow: "Trap & flip", tone: "tone-cyan" },
+		checkers: { label: "Checkers", eyebrow: "Jump & crown", tone: "tone-pink" },
+		chess: { label: "Chess", eyebrow: "Check & mate", tone: "tone-violet" }
 	};
 
 	onMount(() => {

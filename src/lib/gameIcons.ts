@@ -1,4 +1,4 @@
-import { Anchor, Bomb, BrickWall, ChessKnight, CircleDot, Club, Grid2x2Check, Grip, LayoutGrid, Spade, Worm } from "@lucide/svelte";
+import { Anchor, ChessKing, Contrast, Disc3, Bomb, BrickWall, ChessKnight, CircleDot, Club, Grid2x2Check, Grip, LayoutGrid, Spade, Worm } from "@lucide/svelte";
 import type { GameId } from "./game.ts";
 
 export const GAME_ICONS: Record<GameId, typeof LayoutGrid> = {
@@ -12,5 +12,8 @@ export const GAME_ICONS: Record<GameId, typeof LayoutGrid> = {
 	horseracing: ChessKnight,
 	bricks: BrickWall,
 	fourinarow: CircleDot,
-	crazyeights: Club
+	crazyeights: Club,
+	reversi: Contrast,
+	checkers: Disc3,
+	chess: ChessKing
 };

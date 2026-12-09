@@ -1,5 +1,6 @@
 import Token from "./Token.svelte";
 import TokenBadge from "./TokenBadge.svelte";
+import Board8 from "./Board8.svelte";
 import CasinoWarning from "./CasinoWarning.svelte";
 import CoinGate from "./CoinGate.svelte";
 import DebugPanel from "./DebugPanel.svelte";
@@ -10,6 +11,7 @@ import PlayingCard from "./PlayingCard.svelte";
 import RoomPanel from "./RoomPanel.svelte";
 
 export {
+	Board8,
 	Token,
 	TokenBadge,
 	CasinoWarning,

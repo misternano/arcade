@@ -1,6 +1,6 @@
 import { setLastGame } from "./lastGame"
 
-export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship" | "horseracing" | "bricks" | "fourinarow" | "crazyeights"
+export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship" | "horseracing" | "bricks" | "fourinarow" | "crazyeights" | "reversi" | "checkers" | "chess"
 
 export type GameGroup = "solo" | "casino" | "multiplayer"
 
@@ -108,6 +108,30 @@ export const GAMES: GameMeta[] = [
 		path: "/crazyeights",
 		tagline: "Match the suit or the rank. Eights are wild. Empty your hand first.",
 		tone: "tone-lime",
+		group: "multiplayer"
+	},
+	{
+		slug: "reversi",
+		name: "Reversi",
+		path: "/reversi",
+		tagline: "Trap their discs between yours and flip the board your way.",
+		tone: "tone-cyan",
+		group: "multiplayer"
+	},
+	{
+		slug: "checkers",
+		name: "Checkers",
+		path: "/checkers",
+		tagline: "Jump their pieces, chain your captures, get crowned.",
+		tone: "tone-pink",
+		group: "multiplayer"
+	},
+	{
+		slug: "chess",
+		name: "Chess",
+		path: "/chess",
+		tagline: "The full game: castle, promote, and checkmate their king.",
+		tone: "tone-violet",
 		group: "multiplayer"
 	}
 ] as const

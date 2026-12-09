@@ -53,6 +53,18 @@ export const STORAGE_KEYS = {
 		crazyeights: {
 			debug: "crazyeights:debug",
 			settings: "crazyeights:settings"
+		},
+		reversi: {
+			debug: "reversi:debug",
+			settings: "reversi:settings"
+		},
+		checkers: {
+			debug: "checkers:debug",
+			settings: "checkers:settings"
+		},
+		chess: {
+			debug: "chess:debug",
+			settings: "chess:settings"
 		}
 	}
 } as const;

@@ -31,6 +31,18 @@ export const ECONOMY = {
 		easy: { fee: 10, prize: 25, draw: 10 },
 		hard: { fee: 30, prize: 120, draw: 40 }
 	} satisfies Record<string, Stakes>,
+	reversi: {
+		easy: { fee: 10, prize: 25, draw: 10 },
+		hard: { fee: 30, prize: 120, draw: 40 }
+	} satisfies Record<string, Stakes>,
+	checkers: {
+		easy: { fee: 10, prize: 25, draw: 10 },
+		hard: { fee: 30, prize: 120, draw: 40 }
+	} satisfies Record<string, Stakes>,
+	chess: {
+		easy: { fee: 10, prize: 30, draw: 10 },
+		hard: { fee: 40, prize: 160, draw: 50 }
+	} satisfies Record<string, Stakes>,
 	/** By how many CPUs are at the table: more opponents, longer odds, bigger pot. */
 	crazyeights: {
 		1: { fee: 10, prize: 25 },
