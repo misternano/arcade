@@ -33,13 +33,13 @@
 							aria-label={collapsed ? g.name : undefined}
 							title={collapsed ? g.name : undefined}
 							class={`group flex items-center gap-2.5 border-2 transition-colors duration-100 ${g.tone}
-								${collapsed ? "justify-center px-0 py-0.5" : "px-2 py-1 [@media(max-height:760px)]:py-0.5"}
+								${collapsed ? "justify-center px-0 py-0.5 [@media(max-height:880px)]:py-0" : "px-2 py-1 [@media(max-height:880px)]:py-0.5"}
 								${active
 									? "border-(--tone) bg-(--tone)/15 text-(--tone)"
 									: "border-transparent text-dim hover:border-line hover:bg-panel-2 hover:text-(--tone)"}`}
 						>
 							<span
-								class={`grid size-6 shrink-0 place-items-center border-2 border-current
+								class={`grid size-6 shrink-0 place-items-center border-2 border-current [@media(max-height:760px)]:size-5
 									${active ? "bg-(--tone) text-ink" : "bg-ink/60"}`}
 							>
 								<Icon size={13} strokeWidth={2.5} />
