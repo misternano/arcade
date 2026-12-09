@@ -113,6 +113,12 @@
 		}
 	}
 
+	/* On very short screens the game list may still scroll: a thin bar that matches the cabinet. */
+	.nav-scroll {
+		scrollbar-width: thin;
+		scrollbar-color: var(--color-line) transparent;
+	}
+
 	/* The toast's trophy spins in as a solid piece, then keeps turning to catch the light. */
 	.trophySpin {
 		animation:
@@ -160,67 +166,59 @@
 	aria-label="Primary navigation"
 >
 	<div class="arc-panel flex h-full w-full flex-col overflow-hidden">
-		<a
-			href="/"
-			class={cn("group block border-b-2 border-line bg-ink/40 transition-colors hover:bg-ink/70", collapsed ? "px-2 py-4 text-center" : "px-4 py-5")}
-			aria-label="BKCLB Arcade home"
-		>
-			{#if collapsed}
-				<span class="arc-title tone-yellow block text-[0.7rem]">BK</span>
-			{:else}
-				<span class="arc-title tone-yellow block text-[0.95rem] tracking-wide">BKCLB</span>
-				<span class="arc-title tone-pink mt-1 block text-[0.7rem] tracking-[0.3em]">Arcade</span>
-				<span class="font-pixel-label mt-3 block text-[0.5rem] text-dim">
-					1P ready <span class="animate-blink text-neon-yellow">■</span>
-				</span>
-			{/if}
-		</a>
-		<div class={cn("border-b-2 border-line bg-ink/30", collapsed ? "px-1.5 py-2.5" : "px-4 py-3")}>
+		<!-- The logo (home) and your tokens share one block, so the game list gets the height. -->
+		<div class={cn("flex flex-col border-b-2 border-line bg-ink/40", collapsed ? "gap-2.5 px-1.5 py-3" : "gap-3 px-3 py-3.5")}>
+			<a href="/" class={cn("block transition-opacity hover:opacity-80", collapsed ? "text-center" : "flex items-baseline gap-2.5 px-1")} aria-label="BKCLB Arcade home">
+				{#if collapsed}
+					<span class="arc-title tone-yellow block text-[0.7rem]">BK</span>
+				{:else}
+					<span class="arc-title tone-yellow text-[0.95rem] tracking-wide">BKCLB</span>
+					<span class="arc-title tone-pink text-[0.7rem] tracking-[0.3em]">Arcade</span>
+				{/if}
+			</a>
 			<TokenBadge compact={collapsed} />
 		</div>
 
-		<nav class="flex-1 overflow-y-auto px-2 pt-4 pb-3" aria-label="Games">
+		<nav class="nav-scroll flex-1 overflow-y-auto px-2 pt-3 pb-2" aria-label="Games">
 			<NavBarGames {collapsed} />
 		</nav>
 
-		<div class="flex flex-col gap-2.5 border-t-2 border-line bg-ink/30 p-2.5">
-			<a href="/" class={cn("arc-btn tone-yellow w-full", collapsed && "px-0")} aria-label={onHome ? "Home" : "Return home"}>
+		<!-- One row of icon buttons (a column when the menu is shrunk); each says what it is on hover. -->
+		<div class={cn("grid border-t-2 border-line bg-ink/30 p-2.5", collapsed ? "grid-cols-1 gap-1.5 *:py-1.5" : "grid-cols-4 gap-2")}>
+			<a href="/" class={cn("arc-btn tone-yellow px-0", !onHome && "arc-btn-ghost")} aria-label={onHome ? "Home" : "Return home"} title="Home" aria-current={onHome ? "page" : undefined}>
 				<House size="14" strokeWidth={2.5} />
-				{#if !collapsed}<span>{onHome ? "Home" : "Return home"}</span>{/if}
 			</a>
 			<a
 				href="/achievements"
-				class={cn("arc-btn arc-btn-ghost tone-yellow w-full", collapsed && "px-0")}
+				class={cn("arc-btn tone-pink px-0", currentPath !== "/achievements" && "arc-btn-ghost")}
 				aria-current={currentPath === "/achievements" ? "page" : undefined}
-				aria-label="Achievements"
+				aria-label="Trophies"
+				title="Trophies"
 			>
 				<Trophy size="14" strokeWidth={2.5} />
-				{#if !collapsed}<span>Trophies</span>{/if}
 			</a>
-			<div class={cn("flex gap-2.5", collapsed && "flex-col")}>
-				<button
-					type="button"
-					onclick={toggleCollapsed}
-					class="arc-btn arc-btn-ghost tone-violet grow px-2"
-					aria-label={collapsed ? "Expand menu" : "Collapse menu"}
-				>
-					{#if collapsed}
-						<ChevronRight size="14" strokeWidth={3} />
-					{:else}
-						<ChevronLeft size="14" strokeWidth={3} />
-						<span>Hide</span>
-					{/if}
-				</button>
-				<a
-					href="/about"
-					class="arc-btn arc-btn-ghost tone-cyan px-2.5"
-					aria-label="About and FAQ"
-					title="About"
-					aria-current={currentPath === "/about" ? "page" : undefined}
-				>
-					<CircleQuestionMark size="14" strokeWidth={2.5} />
-				</a>
-			</div>
+			<a
+				href="/about"
+				class={cn("arc-btn tone-cyan px-0", currentPath !== "/about" && "arc-btn-ghost")}
+				aria-label="About and FAQ"
+				title="About & FAQ"
+				aria-current={currentPath === "/about" ? "page" : undefined}
+			>
+				<CircleQuestionMark size="14" strokeWidth={2.5} />
+			</a>
+			<button
+				type="button"
+				onclick={toggleCollapsed}
+				class="arc-btn arc-btn-ghost tone-violet px-0"
+				aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+				title={collapsed ? "Expand menu" : "Shrink menu"}
+			>
+				{#if collapsed}
+					<ChevronRight size="14" strokeWidth={3} />
+				{:else}
+					<ChevronLeft size="14" strokeWidth={3} />
+				{/if}
+			</button>
 		</div>
 	</div>
 </aside>
