@@ -1,5 +1,5 @@
 /**
- * A standard 52-card deck for the card games (Crazy Eights, War). A card is a short code: its rank
+ * A standard 52-card deck for the card games (Crazy Eights). A card is a short code: its rank
  * (A, 2–10, J, Q, K) then its suit (S, H, D, C), such as "QH" or "10S". The arcade worker uses the same
  * codes, so a card means the same on both ends.
  */

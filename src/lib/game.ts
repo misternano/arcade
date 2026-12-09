@@ -1,6 +1,6 @@
 import { setLastGame } from "./lastGame"
 
-export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship" | "horseracing" | "bricks" | "fourinarow" | "crazyeights" | "war"
+export type GameId = "sudoku" | "tictactoe" | "snake" | "blackjack" | "minesweeper" | "dotsboxes" | "battleship" | "horseracing" | "bricks" | "fourinarow" | "crazyeights"
 
 export type GameGroup = "solo" | "casino" | "multiplayer"
 
@@ -108,14 +108,6 @@ export const GAMES: GameMeta[] = [
 		path: "/crazyeights",
 		tagline: "Match the suit or the rank. Eights are wild. Empty your hand first.",
 		tone: "tone-lime",
-		group: "multiplayer"
-	},
-	{
-		slug: "war",
-		name: "War",
-		path: "/war",
-		tagline: "Flip, compare, take the pile. Ties mean war.",
-		tone: "tone-orange",
 		group: "multiplayer"
 	}
 ] as const

@@ -53,10 +53,6 @@ export const STORAGE_KEYS = {
 		crazyeights: {
 			debug: "crazyeights:debug",
 			settings: "crazyeights:settings"
-		},
-		war: {
-			debug: "war:debug",
-			settings: "war:settings"
 		}
 	}
 } as const;
