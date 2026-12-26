@@ -35,6 +35,8 @@ export type Overlay = {
 }
 
 export type SceneHandle<D> = {
+	/** Draws through this camera instead of the oblique one above. The scene keeps it in shape (`relayout`). */
+	camera?: THREE.Camera
 	update(data: D): void
 	/** Called after the layer is resized: re-measure the board. */
 	relayout?(): void
@@ -45,7 +47,11 @@ export type SceneHandle<D> = {
 
 export type SceneFactory<D> = (o: Overlay) => SceneHandle<D>
 
-export type OverlayOptions = Readonly<{ shadows?: boolean }>
+export type OverlayOptions = Readonly<{
+	shadows?: boolean
+	/** False for a scene with a floor of its own: nothing else then catches the shadows. */
+	ground?: boolean
+}>
 
 export function createOverlay<D>(
 	T: Three,
@@ -59,6 +65,8 @@ export function createOverlay<D>(
 	renderer.setClearColor(0x000000, 0)
 	renderer.shadowMap.enabled = options.shadows ?? true
 	renderer.shadowMap.type = T.PCFShadowMap
+	// Only costs anything in scenes whose materials have clipping planes.
+	renderer.localClippingEnabled = true
 	Object.assign(renderer.domElement.style, { width: "100%", height: "100%", display: "block" })
 	host.appendChild(renderer.domElement)
 
@@ -77,7 +85,7 @@ export function createOverlay<D>(
 	shadowPlane.receiveShadow = true
 	shadowPlane.renderOrder = 3
 	shadowPlane.position.y = 0.2
-	if (renderer.shadowMap.enabled) scene.add(shadowPlane)
+	if (renderer.shadowMap.enabled && options.ground !== false) scene.add(shadowPlane)
 
 	const camera = new T.OrthographicCamera(0, 1, 0, -1, 1, CAMERA_HEIGHT * 2)
 	camera.position.set(0, CAMERA_HEIGHT, 0)
@@ -161,7 +169,7 @@ export function createOverlay<D>(
 		last = time
 		const moving = handle.frame?.(time, dt) ?? false
 		if (!moving && !dirty) return
-		renderer.render(scene, camera)
+		renderer.render(scene, handle.camera ?? camera)
 		dirty = false
 	}
 	raf = requestAnimationFrame(frame)

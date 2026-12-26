@@ -1,20 +1,18 @@
 <script lang="ts">
 	import { Game } from "./components";
 	import type { Cell, Dir } from "./components/Game.svelte";
-	import { Token, CoinGate, HowToPlay } from "../components";
+	import type { Motion } from "./lib/scene3d";
+	import { Token, CoinGate, DebugPanel, HowToPlay } from "../components";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
 	import { onDestroy, onMount } from "svelte";
 	import { readNumberStorage, STORAGE_KEYS, writeNumberStorage } from "#lib/storage.ts";
-	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
+	import { debugFlag } from "#lib/debugFlag.svelte.ts";
 	import { unlockAchievement, unlockSnakeScoreAchievements } from "#lib/achievements.ts";
 
 	onMount(() => {
-		stopDebug = watchDebugFlag("snake", (next) => {
-			if (next !== debug) debug = next;
-		});
+		frame = requestAnimationFrame(loop);
 		try {
-			play();
 			highestScore = loadHighestScore();
 			console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem");
 		} catch (_) {
@@ -36,14 +34,11 @@
 	let curDir = $state<Dir>("YD");
 	/** Turns waiting for the next steps, oldest first, so two quick presses both count. */
 	let turns = $state<Dir[]>([]);
-	const queuedDir = $derived(turns[0] ?? null);
 	const MAX_TURNS = 3;
 
 	let apple = $state<Cell | null>(null);
 	let highestScore = $state(0);
 	let score = $state<number>(0);
-	let playTimer: ReturnType<typeof setTimeout> | null = null;
-	let destroyed = false;
 	let pausedThisRun = false;
 
 	const loadHighestScore = () => {
@@ -77,73 +72,94 @@
 		return coordinates;
 	};
 
-	const play = () => {
-		if (destroyed) return;
-
-		if (gameState === State.Playing) {
-			if (turns.length) {
-				curDir = turns[0];
-				turns = turns.slice(1);
-			}
-
-			let prevHead: Cell = [snake[0][0], snake[0][1]];
-
-			switch (curDir) {
-				case "YD":
-					snake[0][1] = snake[0][1] + 1;
-					if (snake[0][1] >= squareCount) snake[0][1] = 0;
-					break;
-				case "YU":
-					snake[0][1] = snake[0][1] - 1;
-					if (snake[0][1] < 0) snake[0][1] = squareCount - 1;
-					break;
-				case "XR":
-					snake[0][0] = snake[0][0] + 1;
-					if (snake[0][0] >= squareCount) snake[0][0] = 0;
-					break;
-				case "XL":
-					snake[0][0] = snake[0][0] - 1;
-					if (snake[0][0] < 0) snake[0][0] = squareCount - 1;
-					break;
-			}
-
-			if (snake.slice(1).find(([x, y]) => x === snake[0][0] && y === snake[0][1])) {
-				// Stop short of the body it ran into, so the whole snake stays in view.
-				snake[0] = prevHead;
-				if (score === 1) unlockAchievement("snake-tiny-appetite");
-				saveHighestScore();
-				gameState = State.End;
-				slot.settle(score * ECONOMY.snake.perApple);
-				return;
-			}
-
-			for (let i = 1; i < snake.length; i++) {
-				const temp = snake[i];
-				snake[i] = prevHead;
-				prevHead = temp;
-			}
-
-			if (!apple || (apple[0] === snake[0][0] && apple[1] === snake[0][1])) {
-				if (apple) {
-					snake.push(prevHead);
-					score++;
-					unlockSnakeScoreAchievements(score);
-					if (score >= 30 && !pausedThisRun) unlockAchievement("snake-no-brakes");
-				}
-				apple = getAppleCoordinates();
-			}
-
-			if (
-				snake.length >= 5 &&
-				snake.slice(1).some(([x, y]) => Math.abs(x - snake[0][0]) + Math.abs(y - snake[0][1]) === 1)
-			) {
-				unlockAchievement("snake-close-call");
-			}
-
-			if (score > highestScore) highestScore = score;
+	/** Moves the snake one square. */
+	const step = () => {
+		if (turns.length) {
+			curDir = turns[0];
+			turns = turns.slice(1);
 		}
 
-		playTimer = setTimeout(play, 150);
+		let prevHead: Cell = [snake[0][0], snake[0][1]];
+
+		switch (curDir) {
+			case "YD":
+				snake[0][1] = snake[0][1] + 1;
+				if (snake[0][1] >= squareCount) snake[0][1] = 0;
+				break;
+			case "YU":
+				snake[0][1] = snake[0][1] - 1;
+				if (snake[0][1] < 0) snake[0][1] = squareCount - 1;
+				break;
+			case "XR":
+				snake[0][0] = snake[0][0] + 1;
+				if (snake[0][0] >= squareCount) snake[0][0] = 0;
+				break;
+			case "XL":
+				snake[0][0] = snake[0][0] - 1;
+				if (snake[0][0] < 0) snake[0][0] = squareCount - 1;
+				break;
+		}
+
+		if (snake.slice(1).find(([x, y]) => x === snake[0][0] && y === snake[0][1])) {
+			// Stop short of the body it ran into, so the whole snake stays in view.
+			snake[0] = prevHead;
+			if (score === 1) unlockAchievement("snake-tiny-appetite");
+			saveHighestScore();
+			gameState = State.End;
+			slot.settle(score * ECONOMY.snake.perApple);
+			return;
+		}
+
+		motion.steps++;
+		for (let i = 1; i < snake.length; i++) {
+			const temp = snake[i];
+			snake[i] = prevHead;
+			prevHead = temp;
+		}
+
+		if (!apple || (apple[0] === snake[0][0] && apple[1] === snake[0][1])) {
+			if (apple) {
+				snake.push(prevHead);
+				score++;
+				unlockSnakeScoreAchievements(score);
+				if (score >= 30 && !pausedThisRun) unlockAchievement("snake-no-brakes");
+			}
+			apple = getAppleCoordinates();
+		}
+
+		if (
+			snake.length >= 5 &&
+			snake.slice(1).some(([x, y]) => Math.abs(x - snake[0][0]) + Math.abs(y - snake[0][1]) === 1)
+		) {
+			unlockAchievement("snake-close-call");
+		}
+
+		if (score > highestScore) highestScore = score;
+	};
+
+	/** How long the snake takes from one square to the next. */
+	const STEP_MS = 150;
+	/** Where it is between the two. Not reactive: the 3D board reads it afresh for every frame it draws. */
+	const motion: Motion = { steps: 0, progress: 1 };
+	let nextStep = 0;
+	let frame = 0;
+
+	// The game runs on the screen's own clock, so the snake is always exactly as far along as its next step
+	// is close, and never waits between squares.
+	const loop = (now: number) => {
+		frame = requestAnimationFrame(loop);
+		if (gameState !== State.Playing) {
+			// Carry on from the same spot after a pause.
+			nextStep = now + (1 - motion.progress) * STEP_MS;
+			return;
+		}
+		// After a stall, go on from here rather than racing to catch up.
+		if (now - nextStep > STEP_MS) nextStep = now;
+		if (now >= nextStep) {
+			step();
+			nextStep += STEP_MS;
+		}
+		motion.progress = gameState === State.Playing ? Math.min(1, Math.max(0, 1 - (nextStep - now) / STEP_MS)) : 1;
 	};
 
 	const togglePause = () => {
@@ -153,20 +169,22 @@
 			gameState = State.Paused;
 		}
 		else if (gameState === State.Paused) gameState = State.Playing;
-		else {
-			apple = getAppleCoordinates();
-			snake = [[5, 5]];
-			curDir = "YD";
-			turns = [];
+		else newRun();
+	};
 
-			highestScore = loadHighestScore();
-			score = 0;
-			pausedThisRun = false;
-			// Another coin (or another free run) and straight back in; the gate shows if the tokens ran out.
-			slot.again(FEE);
-			gameState = slot.waiting ? State.Paused : State.Playing;
-			play();
-		}
+	const newRun = () => {
+		apple = getAppleCoordinates();
+		snake = [[5, 5]];
+		curDir = "YD";
+		turns = [];
+		motion.progress = 1;
+
+		highestScore = loadHighestScore();
+		score = 0;
+		pausedThisRun = false;
+		// Another coin (or another free run) and straight back in; the gate shows if the tokens ran out.
+		slot.again(FEE);
+		gameState = slot.waiting ? State.Paused : State.Playing;
 	};
 
 	const onKeyDown = (e: KeyboardEvent) => {
@@ -200,7 +218,7 @@
 		if (e.code === "Space") togglePause();
 	};
 
-	/** The game-over card waits a moment, so the player sees what they hit. */
+	/** The game-over card waits a moment so the crash can play out on the board. */
 	let endShown = $state(false)
 	$effect(() => {
 		if (gameState !== State.End) {
@@ -208,18 +226,14 @@
 			return
 		}
 		const quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-		const id = setTimeout(() => (endShown = true), quick ? 0 : 600)
+		const id = setTimeout(() => (endShown = true), quick ? 0 : 900)
 		return () => clearTimeout(id)
 	})
 
-	// Handling debug menu
-	let debug = $state(false)
-	let stopDebug: StopWatchingDebug | null = null
+	const debug = debugFlag("snake");
 
 	onDestroy(() => {
-		destroyed = true;
-		if (playTimer != null) clearTimeout(playTimer);
-		stopDebug?.();
+		if (frame) cancelAnimationFrame(frame);
 	});
 
 	// Swipes steer by the board as it looks on screen, the same as the arrow keys above: left/right move
@@ -249,17 +263,18 @@
 </script>
 
 <svelte:window onkeydown={onKeyDown} />
+<!-- Left the tab: wait for the player to come back. -->
+<svelte:document onvisibilitychange={() => document.hidden && gameState === State.Playing && togglePause()} />
 
-{#if debug}
-	<div class="arc-panel tone-yellow fixed top-20 right-4 z-40 w-60 space-y-1 p-3 text-lg leading-tight">
-		<div class="flex justify-between">
-			<span class="font-pixel-label text-[0.5rem] text-neon-yellow">Debug</span>
-			<span>state: {gameState}</span>
-		</div>
-		<div class="flex justify-between"><span class="text-dim">direction</span><span>{curDir}</span></div>
-		<div class="flex justify-between"><span class="text-dim">queued dir</span><span>{queuedDir}</span></div>
-		<button type="button" onclick={togglePause} class="arc-btn tone-yellow mt-2 w-full">Reset</button>
-	</div>
+{#if debug.on}
+	<DebugPanel
+		status={`state: ${gameState}`}
+		rows={[
+			["direction", curDir],
+			["queued dir", turns[0] ?? "-"]
+		]}
+		onReset={newRun}
+	/>
 {/if}
 
 <main
@@ -275,7 +290,7 @@
 	</header>
 
 	<div class="relative">
-		<Game {highestScore} {score} size={squareCount} {snake} dir={curDir} {apple} crashed={gameState === State.End} />
+		<Game {highestScore} {score} size={squareCount} {snake} dir={curDir} {apple} crashed={gameState === State.End} {motion} />
 		<CoinGate {slot} fee={FEE} prize={`${ECONOMY.snake.perApple} tokens per apple`} tone="tone-lime" onstart={() => (gameState = State.Playing)} />
 		{#if (gameState === State.Paused && !slot.waiting) || (gameState === State.End && endShown)}
 			<div class="absolute inset-0 z-20 grid place-items-center p-4">
