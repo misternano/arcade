@@ -1,7 +1,7 @@
 <script lang="ts">
 	import "../app.css";
 	import { X, Menu, ChevronLeft, ChevronRight, CircleQuestionMark, Trophy, UserRound } from "@lucide/svelte";
-	import { CasinoWarning, TokenBadge, Extrude, NavBarGames } from "./components";
+	import { CasinoWarning, MovedNotice, TokenBadge, Extrude, NavBarGames } from "./components";
 	import { page } from "$app/state";
 	import { GAMES, normalizePathname, syncLastGameFromPath, type GameMeta } from "#lib/game.ts";
 	import { afterNavigate, goto } from "$app/navigation";
@@ -10,6 +10,7 @@
 	import { topUpIfLow } from "#lib/wallet.ts";
 	import { casinoConsent, casinoGameAt, setCasinoConsent } from "#lib/casinoConsent.ts";
 	import { crtLines } from "#lib/profile.ts";
+	import { fromOldAddress } from "#lib/moved.ts";
 	import { achievementToasts, dismissAchievementToast, recordArcadeVisit, unlockGameOpened } from "#lib/achievements.ts";
 	import type { AchievementCategory } from "#lib/achievements.ts";
 	interface Props {
@@ -70,6 +71,7 @@
 	});
 
 	let mounted = $state(false);
+	let showMoved = $state(false);
 
 	$effect(() => {
 		document.documentElement.dataset.crt = $crtLines ? "on" : "off";
@@ -77,6 +79,7 @@
 
 	onMount(() => {
 		mounted = true;
+		showMoved = fromOldAddress();
 		recordArcadeVisit();
 		const parsed = readJsonStorage<{ collapsed?: boolean } | null>(STORAGE_KEYS.arcade.menu, null);
 		if (typeof parsed?.collapsed === "boolean") collapsed = parsed.collapsed;
@@ -355,11 +358,13 @@
 	</div>
 </nav>
 
-<div class="layout" style={`--sidebar-w:${sidebarWidth};`} inert={casinoLocked && mounted && $casinoConsent === null}>
+<div class="layout" style={`--sidebar-w:${sidebarWidth};`} inert={showMoved || (casinoLocked && mounted && $casinoConsent === null)}>
 	{@render children?.()}
 </div>
 
-{#if casinoGame && casinoLocked}
+{#if showMoved}
+	<MovedNotice onclose={() => (showMoved = false)} />
+{:else if casinoGame && casinoLocked}
 	{#if mounted && $casinoConsent === null}
 		<CasinoWarning mode="ask" game={casinoGame.name} onagree={agreeCasino} ondecline={declineCasino} />
 	{:else}

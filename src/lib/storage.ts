@@ -13,7 +13,9 @@ export const STORAGE_KEYS = {
 		menu: "arcade:menu",
 		name: "arcade:name",
 		/** "off" hides the CRT lines; also read by the inline script in app.html. */
-		crt: "arcade:crt"
+		crt: "arcade:crt",
+		/** Set once the saves from the arcade's old address have been brought in (moved.ts). */
+		moved: "arcade:moved"
 	},
 	games: {
 		blackjack: {
