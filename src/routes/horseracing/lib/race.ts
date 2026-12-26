@@ -192,6 +192,15 @@ export function run(horses: ReadonlyArray<Horse>, seed: number, trace = false): 
 	return { positions: samples.map((s) => Float32Array.from(s)), order, times, duration: t }
 }
 
+/** Where horse `h` is at race time `t`, between samples too. Sample i is where it stood at the end of step i. */
+export const positionAt = (trace: Trace, h: number, t: number) => {
+	const s = trace.positions[h]!
+	const f = Math.max(0, Math.min(s.length - 1, t * RATE - 1))
+	const i = Math.floor(f)
+	const a = s[i]!
+	return a + (s[Math.min(s.length - 1, i + 1)]! - a) * (f - i)
+}
+
 /** Rounds a payout multiplier to the steps a bookie would post. */
 const tidy = (x: number) => {
 	if (x < 2) return Math.max(1.1, Math.round(x * 20) / 20)

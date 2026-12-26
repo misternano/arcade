@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte"
 	import { Flag, FastForward, Plus, Trash2 } from "@lucide/svelte"
+	import LaneMap from "./components/LaneMap.svelte"
 	import RaceCanvas from "./components/RaceCanvas.svelte"
-	import { betReturn, form, formatOdds, newCard, run, type Bet, type BetKind, type Card, type Trace } from "./lib/race"
+	import { createFlatRace } from "./lib/flatRace"
+	import { DISTANCE, betReturn, form, formatOdds, newCard, run, type Bet, type BetKind, type Card, type Trace } from "./lib/race"
 	import type { RaceView } from "./lib/raceScene"
 	import { Token, DebugPanel, HowToPlay } from "../components"
 	import { tokens, earn, spend, topUpIfLow } from "#lib/wallet.ts"
@@ -16,7 +18,9 @@
 	let trace = $state<Trace | null>(null)
 	let phase = $state<Phase>("betting")
 	let raceNo = $state(1)
-	let view = $state<RaceView | null>(null)
+	const flat = createFlatRace()
+	/** What plays the race: the 3D track once it has loaded, the lane map alone until then. */
+	let view: RaceView = flat
 	let noView = $state(false)
 
 	let bets = $state<Bet[]>([])
@@ -28,6 +32,10 @@
 	/** Live order while the race runs (horse ids, leader first) and the race clock. */
 	let standings = $state<number[]>([])
 	let clock = $state(0)
+	/** How far each horse has run, by horse id: afresh every frame of the race. */
+	let spots = $state.raw<number[]>([])
+	/** The horses over the line, in order. */
+	const home = $derived(trace && phase !== "betting" ? trace.order.filter((h) => trace!.times[h]! <= clock) : [])
 	let returned = $state(0)
 	let winStreak = 0
 
@@ -45,23 +53,27 @@
 		trace = run(next.horses, next.seed, true)
 		standings = next.horses.map((h) => h.id)
 		clock = 0
+		spots = next.horses.map(() => 0)
 		returned = 0
 		bets = []
 		pick = null
 		error = ""
 		phase = "betting"
-		view?.setField(next.horses)
+		view.setField(next.horses)
 	}
 
 	onMount(() => {
 		mounted = true
 		dealCard()
+		return flat.dispose
 	})
 
+	let running: RaceView | null = null
 	const onViewReady = (v: RaceView | null) => {
-		view = v
 		noView = !v
-		if (v && card) v.setField(card.horses)
+		if (!v) return
+		view = v
+		if (card) v.setField(card.horses)
 	}
 
 	const choose = (horse: number, kind: BetKind) => {
@@ -121,15 +133,12 @@
 		// On a phone the button is a long way below the track.
 		const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
 		track?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" })
-		if (!view) {
-			finish()
-			return
-		}
-		view.start(trace, photo ? trace.times[trace.order[0]!]! : null, {
+		running = view
+		running.start(trace, photo ? trace.times[trace.order[0]!]! : null, {
+			move: (positions) => (spots = positions),
 			tick: (t, positions) => {
 				clock = t
 				// Those already home keep their finishing order; the rest go by how far they have come.
-				const home = trace!.order.filter((h) => trace!.times[h]! <= t)
 				const out = positions.map((_, h) => h).filter((h) => !home.includes(h))
 				standings = [...home, ...out.sort((a, b) => positions[b]! - positions[a]!)]
 			},
@@ -140,6 +149,7 @@
 	function finish() {
 		if (!trace) return
 		standings = [...trace.order]
+		spots = trace.order.map(() => DISTANCE)
 		settle()
 		phase = "results"
 	}
@@ -193,13 +203,13 @@
 
 	<div class="mx-auto flex w-full max-w-4xl flex-col gap-5">
 		<!-- The track -->
-		<div class="arc-panel tone-yellow relative p-2 sm:p-3">
-			<div bind:this={track} class="relative aspect-[16/9] w-full scroll-mt-24 overflow-hidden border-2 border-black bg-ink max-sm:aspect-[4/3]">
+		<div bind:this={track} class="arc-panel tone-yellow relative scroll-mt-24 p-2 sm:p-3">
+			<div class="relative aspect-[16/9] w-full overflow-hidden border-2 border-black bg-ink max-sm:aspect-[4/3]">
 				{#if mounted}
 					<RaceCanvas class="absolute inset-0" onReady={onViewReady} />
 				{/if}
 				{#if noView}
-					<div class="absolute inset-0 grid place-items-center p-4 text-center text-xl text-dim">The 3D track needs WebGL; results still run.</div>
+					<div class="absolute inset-0 grid place-items-center p-4 text-center text-xl text-dim">The 3D track needs WebGL. Follow the race below.</div>
 				{/if}
 
 				<div class="pointer-events-none absolute top-2 left-2 flex flex-col gap-1">
@@ -219,7 +229,7 @@
 
 				{#if phase === "racing"}
 					<span class="pointer-events-none absolute top-2 right-2 arc-chip tone-cyan tabular-nums">{clock.toFixed(1)}s</span>
-					<button type="button" class="arc-btn arc-btn-ghost tone-yellow absolute right-2 bottom-2 px-3 py-1.5" onclick={() => view?.skip()}>
+					<button type="button" class="arc-btn arc-btn-ghost tone-yellow absolute right-2 bottom-2 px-3 py-1.5" onclick={() => running?.skip()}>
 						<FastForward size={14} strokeWidth={2.5} /> Skip
 					</button>
 				{/if}
@@ -231,6 +241,7 @@
 					</div>
 				{/if}
 			</div>
+			{#if card}<LaneMap horses={card.horses} {spots} {home} />{/if}
 		</div>
 
 		<div class="grid gap-5 lg:grid-cols-[1fr_20rem]">

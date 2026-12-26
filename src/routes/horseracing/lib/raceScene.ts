@@ -5,12 +5,14 @@
  * finish, in slow motion if it is a photo. Then it goes to the winner.
  */
 import type * as THREE from "three"
-import { DISTANCE, RATE, type Horse, type Trace } from "./race"
+import { DISTANCE, positionAt, type Horse, type Trace } from "./race"
 import { COAT_COUNT, buildHorse, type Runner } from "./horse"
 
 type Three = typeof THREE
 
 export type RaceHooks = {
+	/** Every frame while the race runs: each horse's distance. */
+	move: (positions: number[]) => void
 	/** About ten times a second while the race runs: race time and each horse's distance. */
 	tick: (t: number, positions: number[]) => void
 	/** Once, when the whole trace has played. */
@@ -43,7 +45,7 @@ const WIDEST = 0.95
 const brake = (x: number, cap: number, k: number) => (x <= cap - k ? x : x >= cap + k ? cap : cap - (cap + k - x) ** 2 / (4 * k))
 
 export function createRaceView(T: Three, host: HTMLElement): RaceView {
-	const { clamp, smoothstep } = T.MathUtils
+	const { smoothstep } = T.MathUtils
 	const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
 	const renderer = new T.WebGLRenderer({ antialias: true, alpha: false })
 	renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
@@ -297,16 +299,6 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 	let lastTick = 0
 	let finishedAt = -1
 
-	/** Where horse `h` is at race time `t`. Sample i is where it stood at the end of step i. */
-	const sample = (trace: Trace, h: number, t: number) => {
-		const s = trace.positions[h]!
-		const f = clamp(t * RATE - 1, 0, s.length - 1)
-		const i = Math.floor(f)
-		const a = s[i]!
-		const b = s[Math.min(s.length - 1, i + 1)]!
-		return a + (b - a) * (f - i)
-	}
-
 	const start = (trace: Trace, photoAt: number | null, hooks: RaceHooks) => {
 		playing = { trace, hooks, t: 0, rate: 1, photoAt: still ? null : photoAt, flash: 0, easing: null, doneSent: false }
 		for (const r of runners) r.x = 0
@@ -319,7 +311,7 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 		playing.t = trace.duration
 		playing.photoAt = null
 		runners.forEach((r, h) => {
-			r.run(sample(trace, h, trace.duration), 0, 0)
+			r.run(positionAt(trace, h, trace.duration), 0, 0)
 			r.speed = 7
 		})
 	}
@@ -405,7 +397,7 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 			const step = p.t - before
 			if (!step) p.easing ??= runners.map((r) => r.speed)
 			runners.forEach((r, h) => {
-				if (!p.easing) return r.run(sample(trace, h, p.t), step, time)
+				if (!p.easing) return r.run(positionAt(trace, h, p.t), step, time)
 				p.easing[h]! *= 1 - dt * 0.9
 				r.run(r.x + p.easing[h]! * dt, dt, time)
 			})
@@ -415,6 +407,7 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 			// Doors swing open at the off.
 			for (const d of doors) d.rotation.y = Math.max(d.rotation.y - dt * 6, -1.6)
 			if (lead >= DISTANCE && finishedAt < 0) finishedAt = time
+			if (!p.doneSent) p.hooks.move(positions)
 			if (!p.doneSent && (now - lastTick > 100 || p.t >= trace.duration)) {
 				lastTick = now
 				p.hooks.tick(p.t, positions)
