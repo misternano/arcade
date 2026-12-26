@@ -30,6 +30,10 @@
 	--color-neon-red: #ff4d5e;
 	--color-neon-blue: #4f8dff;
 
+	/* The narrowest page column (the window less the side menu) that fits a board between two player
+	   cards: `@versus:` in a game whose <main> is a `@container`. */
+	--container-versus: 59rem;
+
 	--animate-blink: blink 1.1s steps(1, end) infinite;
 	--animate-flicker: flicker 4s linear infinite;
 	--animate-pop-in: pop-in 220ms steps(4, end) both;

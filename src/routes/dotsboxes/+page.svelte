@@ -357,7 +357,7 @@
 	</DebugPanel>
 {/if}
 
-<main class="min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
+<main class="@container min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
 	<header class="mb-8 text-center">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {online && room.code ? `Room ${room.code}` : "Lines & chains"}</p>
 		<h1 class="arc-title tone-red mt-4 text-2xl min-[400px]:text-3xl sm:text-5xl">Dots &amp; Boxes</h1>
@@ -365,18 +365,18 @@
 
 	{#snippet playerCard(p: Player)}
 		{@const active = !over && turn === p && !(online && !room.full)}
-		<div class={`arc-panel flex flex-col items-center gap-1 p-3 text-center transition-opacity lg:w-44 lg:p-4 ${active || over ? toneOf(p) : ""} ${over && score[p] < score[other(p)] ? "opacity-50" : ""}`}>
+		<div class={`arc-panel flex flex-col items-center gap-1 p-3 text-center transition-opacity @versus:w-44 @versus:p-4 ${active || over ? toneOf(p) : ""} ${over && score[p] < score[other(p)] ? "opacity-50" : ""}`}>
 			<span class={`font-pixel-label text-[0.55rem] ${p === 0 ? "text-neon-pink" : "text-neon-cyan"}`}>{tagOf(p)}</span>
-			<span class={`arc-glow font-pixel text-3xl tabular-nums lg:text-5xl ${p === 0 ? "text-neon-pink" : "text-neon-cyan"}`}>{score[p]}</span>
+			<span class={`arc-glow font-pixel text-3xl tabular-nums @versus:text-5xl ${p === 0 ? "text-neon-pink" : "text-neon-cyan"}`}>{score[p]}</span>
 			<span class="w-full truncate text-xl leading-tight text-phosphor">{cardName(p)}</span>
 			<span class={`arc-chip ${active ? "animate-blink" : "opacity-0"}`} aria-hidden={!active}>▶ Turn</span>
 		</div>
 	{/snippet}
 
-	<div class="mx-auto grid max-w-5xl grid-cols-2 items-center gap-4 lg:grid-cols-[1fr_auto_1fr] lg:gap-8">
-		<div class="lg:justify-self-end">{@render playerCard(0)}</div>
+	<div class="mx-auto grid max-w-[37rem] grid-cols-2 items-center gap-4 [--room:calc(100cqw-2.75rem)] @versus:max-w-5xl @versus:[--room:calc(100cqw-28.75rem)] @versus:grid-cols-[1fr_auto_1fr] @versus:gap-8">
+		<div class="@versus:justify-self-end">{@render playerCard(0)}</div>
 
-		<div class="col-span-2 row-start-2 flex flex-col items-center gap-3 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+		<div class="col-span-2 row-start-2 flex flex-col items-center gap-3 @versus:col-span-1 @versus:col-start-2 @versus:row-start-1">
 			<p class="grid h-[2lh] place-items-center text-center text-2xl leading-tight text-phosphor" aria-live="polite"><span class="line-clamp-2">&gt; {status}</span></p>
 
 			<div class="arc-panel tone-red relative p-3 sm:p-5">
@@ -386,7 +386,7 @@
 					onpointermove={onGridPointer}
 					onpointerleave={() => room.unaim()}
 					class="relative grid [--dot:10px] sm:[--dot:12px]"
-					style={`--cell:min(4.75rem, calc((min(86vw, 34rem) - ${board.size + 1} * var(--dot)) / ${board.size})); grid-template-columns:${track}; grid-template-rows:${track};`}
+					style={`--cell:min(4.75rem, calc((min(var(--room), 34rem) - ${board.size + 1} * var(--dot)) / ${board.size})); grid-template-columns:${track}; grid-template-rows:${track};`}
 				>
 					{#each span as gr (gr)}
 						{#each span as gc (gc)}
@@ -480,7 +480,7 @@
 			</div>
 		</div>
 
-		<div class="lg:justify-self-start">{@render playerCard(1)}</div>
+		<div class="@versus:justify-self-start">{@render playerCard(1)}</div>
 	</div>
 
 	<section class="arc-panel tone-red mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-4 sm:p-5" aria-label="Game options">

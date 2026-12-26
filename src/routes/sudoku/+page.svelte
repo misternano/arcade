@@ -261,7 +261,7 @@
 	</DebugPanel>
 {/if}
 
-<main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
+<main class="@container min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
 	<header class="mx-auto mb-8 max-w-5xl text-center">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Logic board</p>
 		<h1 class="arc-title tone-violet mt-4 text-3xl sm:text-5xl">Sudoku</h1>
@@ -275,7 +275,7 @@
 		onkeydown={(e) => (e.key === "Escape" || e.key === "Enter") && clearSelection()}
 	>
 		<div class="arc-panel tone-violet relative p-2 sm:p-3">
-			<div class="grid w-[min(86vw,33rem)] grid-cols-3 gap-[3px] bg-neon-violet p-[3px]">
+			<div class="grid w-[min(100cqw-1.75rem,33rem)] grid-cols-3 gap-[3px] bg-neon-violet p-[3px]">
 				{#each THREE as br (br)}
 					{#each THREE as bc (bc)}
 						<div class="grid grid-cols-3 grid-rows-3 gap-px bg-line">

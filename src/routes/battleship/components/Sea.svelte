@@ -51,7 +51,7 @@
 </script>
 
 <div
-	class={`relative isolate grid gap-px ${small ? "[--c:1.1rem] sm:[--c:1.3rem]" : "[--c:min(2.4rem,calc((100vw-4.5rem)/11))]"}`}
+	class={`relative isolate grid gap-px ${small ? "[--c:1.1rem] sm:[--c:1.3rem]" : "[--c:min(2.4rem,calc((100cqw-3rem)/11))]"}`}
 	style="grid-template-columns: repeat(11, var(--c)); grid-template-rows: repeat(11, var(--c));"
 	role="group"
 	aria-label={label}

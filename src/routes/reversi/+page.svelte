@@ -287,7 +287,7 @@
 	</DebugPanel>
 {/if}
 
-<main class="min-h-screen overflow-x-clip px-3 pt-28 pb-16 sm:px-5 md:pt-14">
+<main class="@container min-h-screen overflow-x-clip px-3 pt-28 pb-16 sm:px-5 md:pt-14">
 	<header class="mb-6 text-center">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {online && room.code ? `Room ${room.code}` : "Trap & flip"}</p>
 		<h1 class="arc-title tone-lime mt-4 text-3xl sm:text-5xl">Reversi</h1>
@@ -295,14 +295,14 @@
 
 	{#snippet playerCard(s: Side)}
 		{@const active = !over && game.turn === s && !(online && !room.full)}
-		<div class={`arc-panel flex items-center gap-3 p-2.5 transition-opacity lg:w-44 lg:flex-col lg:p-4 lg:text-center ${toneOf(s)} ${over && winner !== s && winner !== "draw" ? "opacity-50" : ""}`} data-player={s}>
-			<span class="block size-8 shrink-0 rounded-full border-2 border-black lg:size-11" style={`background:#${DISC_COLORS[s].toString(16).padStart(6, "0")};`} aria-hidden="true"></span>
-			<div class="min-w-0 flex-1 lg:w-full">
+		<div class={`arc-panel flex items-center gap-3 p-2.5 transition-opacity @versus:w-44 @versus:flex-col @versus:p-4 @versus:text-center ${toneOf(s)} ${over && winner !== s && winner !== "draw" ? "opacity-50" : ""}`} data-player={s}>
+			<span class="block size-8 shrink-0 rounded-full border-2 border-black @versus:size-11" style={`background:#${DISC_COLORS[s].toString(16).padStart(6, "0")};`} aria-hidden="true"></span>
+			<div class="min-w-0 flex-1 @versus:w-full">
 				<span class="font-pixel-label block text-[0.5rem] text-(--tone)">{SIDE_NAME[s]}</span>
 				<span class="block truncate text-xl leading-tight text-phosphor">{cardName(s)}</span>
 			</div>
-			<span class="font-pixel text-xl text-phosphor tabular-nums lg:text-3xl" data-count={game.counts[s]}>{game.counts[s]}</span>
-			<span class={`arc-chip ${active ? "animate-blink" : "opacity-0"} max-lg:hidden`} aria-hidden={!active}>▶ Turn</span>
+			<span class="font-pixel text-xl text-phosphor tabular-nums @versus:text-3xl" data-count={game.counts[s]}>{game.counts[s]}</span>
+			<span class={`arc-chip ${active ? "animate-blink" : "opacity-0"} @max-versus:hidden`} aria-hidden={!active}>▶ Turn</span>
 		</div>
 	{/snippet}
 
@@ -310,9 +310,9 @@
 		<span class="line-clamp-2">&gt; {status}</span>
 	</p>
 
-	<div class="mx-auto grid max-w-5xl items-center gap-3 lg:grid-cols-[1fr_auto_1fr] lg:gap-6">
-		<div class="lg:order-1 lg:justify-self-end">{@render playerCard(settings.mode === "local" ? 0 : other(me))}</div>
-		<div class="justify-self-center lg:order-2">
+	<div class="mx-auto grid max-w-[34rem] items-center gap-3 @versus:max-w-5xl @versus:grid-cols-[1fr_auto_1fr] @versus:gap-6">
+		<div class="@versus:order-1 @versus:justify-self-end">{@render playerCard(settings.mode === "local" ? 0 : other(me))}</div>
+		<div class="justify-self-center @versus:order-2">
 			<Board8
 				theme="felt"
 				clickable={(r, c) => optionKeys.has(`${r}:${c}`)}
@@ -356,7 +356,7 @@
 				{/if}
 			</Board8>
 		</div>
-		<div class="lg:order-3 lg:justify-self-start">{@render playerCard(settings.mode === "local" ? 1 : me)}</div>
+		<div class="@versus:order-3 @versus:justify-self-start">{@render playerCard(settings.mode === "local" ? 1 : me)}</div>
 	</div>
 
 	<section class="arc-panel tone-lime mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-4 sm:p-5" aria-label="Game options">

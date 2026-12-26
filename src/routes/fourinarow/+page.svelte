@@ -278,7 +278,7 @@
 	/>
 {/if}
 
-<main class="min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
+<main class="@container min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
 	<header class="mb-8 text-center">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {online && room.code ? `Room ${room.code}` : "Stack & connect"}</p>
 		<h1 class="arc-title tone-yellow mt-4 text-2xl min-[400px]:text-3xl sm:text-5xl">Four in a Row</h1>
@@ -286,23 +286,23 @@
 
 	{#snippet playerCard(p: Player)}
 		{@const active = !over && turn === p && !(online && !room.full)}
-		<div class={`arc-panel flex flex-col items-center gap-1.5 p-3 text-center transition-opacity lg:w-44 lg:p-4 ${toneOf(p)} ${over && winner !== p ? "opacity-50" : ""}`}>
+		<div class={`arc-panel flex flex-col items-center gap-1.5 p-3 text-center transition-opacity @versus:w-44 @versus:p-4 ${toneOf(p)} ${over && winner !== p ? "opacity-50" : ""}`}>
 			<span class="font-pixel-label text-[0.55rem] text-(--tone)">{tagOf(p)}</span>
-			<span class="disc block size-9 rounded-full border-2 border-black bg-(--tone) lg:size-12" aria-hidden="true"></span>
+			<span class="disc block size-9 rounded-full border-2 border-black bg-(--tone) @versus:size-12" aria-hidden="true"></span>
 			<span class="w-full truncate text-xl leading-tight text-phosphor">{cardName(p)}</span>
 			<span class={`arc-chip ${active ? "animate-blink" : "opacity-0"}`} aria-hidden={!active}>▶ Turn</span>
 		</div>
 	{/snippet}
 
-	<div class="mx-auto grid max-w-5xl grid-cols-2 items-center gap-4 lg:grid-cols-[1fr_auto_1fr] lg:gap-8">
-		<div class="lg:justify-self-end">{@render playerCard(0)}</div>
+	<div class="mx-auto grid max-w-xl grid-cols-2 items-center gap-4 @versus:max-w-5xl @versus:grid-cols-[1fr_auto_1fr] @versus:gap-8">
+		<div class="@versus:justify-self-end">{@render playerCard(0)}</div>
 
-		<div class="col-span-2 row-start-2 flex flex-col items-center gap-3 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+		<div class="col-span-2 row-start-2 flex flex-col items-center gap-3 @versus:col-span-1 @versus:col-start-2 @versus:row-start-1">
 			<p class="grid h-[2lh] place-items-center text-center text-2xl leading-tight text-phosphor" aria-live="polite">
 				<span class="line-clamp-2">&gt; {status}</span>
 			</p>
 
-			<div class="relative [--slot:min(3.4rem,calc((100vw-3.5rem)/7.6))] sm:[--slot:3.6rem]">
+			<div class="relative [--slot:min(3.6rem,calc((100cqw-4rem)/7))]">
 				<!-- The disc waiting over the column you're pointing at. -->
 				<div class="mb-1 grid grid-cols-7 gap-1.5 px-2.5 sm:px-3" aria-hidden="true">
 					{#each { length: COLS }, c (c)}
@@ -388,7 +388,7 @@
 			</div>
 		</div>
 
-		<div class="lg:justify-self-start">{@render playerCard(1)}</div>
+		<div class="@versus:justify-self-start">{@render playerCard(1)}</div>
 	</div>
 
 	<section class="arc-panel tone-yellow mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-4 sm:p-5" aria-label="Game options">

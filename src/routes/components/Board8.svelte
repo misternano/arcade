@@ -10,7 +10,7 @@
 	 * An 8 × 8 board for Reversi, Checkers and Chess: clickable squares (each `data-cell="r:c"` in the game's
 	 * own coordinates), move hints, and the game's 3D pieces drawn over it. `flipped` turns it round for the
 	 * player at the top (Black, say), so everyone plays up the screen. Until the 3D layer is drawing, `piece`
-	 * draws a flat stand-in on each square.
+	 * draws a flat stand-in on each square. It takes the width of the nearest `@container`, up to 34rem.
 	 */
 	interface Props {
 		/** Board colours: green felt, or light and dark squares. */
@@ -79,7 +79,7 @@
 	const FILES = "abcdefgh"
 </script>
 
-<div class="relative w-[min(92vw,34rem)] select-none">
+<div class="relative w-[min(100cqw,34rem)] select-none">
 	<div class={`arc-panel relative p-2 sm:p-3 ${theme === "felt" ? "tone-lime bg-[#0f3d28]" : theme === "checkers" ? "tone-pink" : "tone-violet"}`}>
 		<div
 			bind:this={grid}

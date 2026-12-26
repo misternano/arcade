@@ -783,10 +783,10 @@
 	</DebugPanel>
 {/if}
 
-<main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
+<main class="@container min-h-screen px-5 pt-28 pb-16 md:pt-14">
 	<header class="mx-auto mb-10 max-w-5xl text-center">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {roomCode ? `Room ${roomCode}` : vsCpu ? "vs CPU" : local ? "Local versus" : "Online versus"}</p>
-		<h1 class="arc-title tone-pink mt-4 text-3xl sm:text-5xl">Tic-Tac-Toe</h1>
+		<h1 class="arc-title tone-pink mt-4 text-3xl @xl:text-5xl">Tic-Tac-Toe</h1>
 	</header>
 
 	{#snippet playerCard(mark: "X" | "O")}
@@ -794,16 +794,16 @@
 		{@const isLoser = gameState === State.Won && winner !== mark}
 		{@const isTurn = gameState === State.Playing && turn === mark}
 		<div
-			class={`arc-panel relative flex flex-col items-center gap-2 p-3 text-center transition-opacity lg:w-56 lg:p-5 ${isTurn || isWinner ? markTone(mark) : ""} ${isLoser ? "opacity-50" : ""}`}
+			class={`arc-panel relative flex flex-col items-center gap-2 p-3 text-center transition-opacity @versus:w-56 @versus:p-5 ${isTurn || isWinner ? markTone(mark) : ""} ${isLoser ? "opacity-50" : ""}`}
 		>
 			{#if isWinner}
 				<span class="absolute -top-5 text-neon-yellow arc-glow" aria-hidden="true"><Crown size={34} strokeWidth={2.5} class="fill-neon-yellow/30" /></span>
 			{/if}
 			<span class={`arc-glow ${mark === "X" ? "text-neon-pink" : "text-neon-cyan"}`}>
 				{#if mark === "X"}
-					<X class="size-12 lg:size-32" strokeWidth={2.75} />
+					<X class="size-12 @versus:size-32" strokeWidth={2.75} />
 				{:else}
-					<Circle class="size-12 lg:size-32" strokeWidth={2.75} />
+					<Circle class="size-12 @versus:size-32" strokeWidth={2.75} />
 				{/if}
 			</span>
 			<span class="w-full truncate text-xl leading-tight text-phosphor">{nameFor(mark)}</span>
@@ -824,11 +824,11 @@
 		</div>
 	{/snippet}
 
-	<div class="mx-auto grid max-w-5xl grid-cols-2 items-center gap-5 lg:grid-cols-[1fr_auto_1fr] lg:gap-10">
-		<div class="lg:justify-self-end">{@render playerCard("X")}</div>
+	<div class="mx-auto grid max-w-xl grid-cols-2 items-center gap-5 @versus:max-w-5xl @versus:grid-cols-[1fr_auto_1fr] @versus:gap-10">
+		<div class="@versus:justify-self-end">{@render playerCard("X")}</div>
 
 		<div
-			class="arc-panel relative col-span-2 row-start-2 mx-auto grid w-fit grid-cols-3 grid-rows-3 gap-2 p-3 lg:col-span-1 lg:col-start-2 lg:row-start-1"
+			class="arc-panel relative col-span-2 row-start-2 mx-auto grid w-fit grid-cols-3 grid-rows-3 gap-2 p-3 @versus:col-span-1 @versus:col-start-2 @versus:row-start-1"
 			bind:this={boardEl}
 			role="presentation"
 			onpointermove={onBoardPointerMove}
@@ -926,7 +926,7 @@
 			{/if}
 		</div>
 
-		<div class="lg:justify-self-start">{@render playerCard("O")}</div>
+		<div class="@versus:justify-self-start">{@render playerCard("O")}</div>
 	</div>
 
 	<section class="arc-panel tone-pink mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-5" aria-label="Game options">

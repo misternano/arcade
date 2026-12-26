@@ -74,7 +74,7 @@
 		<svg
 			viewBox={`0 0 ${size} ${size}`}
 			shape-rendering="crispEdges"
-			class="board block size-[320px] min-[400px]:size-[340px] sm:size-[380px] md:size-[500px]"
+			class="board block size-[320px] min-[400px]:size-[340px] sm:size-[380px] md:size-[420px] md:@min-[34rem]:size-[500px]"
 			style={`background-size: ${200 / size}% ${200 / size}%`}
 			role="img"
 			aria-label={`Snake, ${snake.length} long`}

@@ -267,7 +267,7 @@
 	onpointermove={onPointerMove}
 	onpointerup={onPointerEnd}
 	onpointercancel={onPointerEnd}
-	class="flex min-h-screen touch-none flex-col items-center px-2 pt-28 pb-16 sm:px-5 md:pt-14"
+	class="@container flex min-h-screen touch-none flex-col items-center px-2 pt-28 pb-16 sm:px-5 md:pt-14"
 >
 	<header class="mb-8 text-center">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Score chase</p>

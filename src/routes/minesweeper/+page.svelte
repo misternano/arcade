@@ -164,10 +164,10 @@
 	</div>
 {/if}
 
-<main class="min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
+<main class="@container min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
 	<header class="mb-8 text-center">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Flags &amp; nerve</p>
-		<h1 class="arc-title tone-cyan mt-4 text-2xl min-[400px]:text-3xl sm:text-5xl">Minesweeper</h1>
+		<h1 class="arc-title tone-cyan mt-4 text-2xl min-[400px]:text-3xl @xl:text-5xl">Minesweeper</h1>
 	</header>
 
 	<div class="mx-auto flex w-fit max-w-full flex-col items-center gap-5">

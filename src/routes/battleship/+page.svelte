@@ -567,10 +567,10 @@
 	</div>
 {/snippet}
 
-<main class="min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
+<main class="@container min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
 	<header class="mb-8 text-center">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {online && room.code ? `Room ${room.code}` : "Hunt & sink"}</p>
-		<h1 class="arc-title tone-blue mt-4 text-2xl min-[400px]:text-3xl sm:text-5xl">Battleship</h1>
+		<h1 class="arc-title tone-blue mt-4 text-2xl min-[400px]:text-3xl @xl:text-5xl">Battleship</h1>
 	</header>
 
 	{#if handoff}
@@ -589,7 +589,7 @@
 		</p>
 
 		{#if phase === "placing"}
-			<div class="mx-auto flex max-w-5xl flex-col items-center gap-6 lg:flex-row lg:items-start lg:justify-center">
+			<div class="mx-auto flex max-w-5xl flex-col items-center gap-6 @min-[52rem]:flex-row @min-[52rem]:items-start @min-[52rem]:justify-center">
 				<div class="arc-panel tone-blue p-3 sm:p-4">
 					<p class="font-pixel-label mb-3 text-[0.5rem] text-neon-blue">
 						{settings.mode !== "local" ? "Your waters" : `${nameOf(placer)}'s waters`}
@@ -656,7 +656,7 @@
 				</div>
 			</div>
 		{:else}
-			<div class="mx-auto flex max-w-5xl flex-col items-center gap-6 lg:flex-row lg:items-start lg:justify-center">
+			<div class="mx-auto flex max-w-5xl flex-col items-center gap-6 @min-[52rem]:flex-row @min-[52rem]:items-start @min-[52rem]:justify-center">
 				<div class="flex w-min flex-col items-center gap-3">
 					<div class="arc-panel tone-blue relative p-3 sm:p-4">
 						<p class="font-pixel-label mb-3 text-[0.5rem] text-neon-blue">
