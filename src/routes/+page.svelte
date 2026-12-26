@@ -92,9 +92,7 @@
 			<p class="mt-7 max-w-xl text-xl leading-snug text-dim sm:text-2xl">
 				Minimal, fast arcade games with no ads, no tracking, and no distractions.
 			</p>
-			<p class="font-pixel-label mt-6 text-[0.6rem] text-neon-yellow">
-				<span class="animate-blink">Insert coin</span> · press start
-			</p>
+			<p class="font-pixel-label animate-blink mt-6 text-[0.6rem] text-neon-yellow">Insert coin · press start</p>
 		</section>
 
 		<section class="mt-12 grid gap-5 md:grid-cols-[1fr_1fr]" aria-label="Quick play">
