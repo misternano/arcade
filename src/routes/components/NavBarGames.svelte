@@ -48,7 +48,7 @@
 				class={`ml-auto font-pixel text-[0.625rem] ${active ? "animate-blink" : "opacity-0 group-hover:opacity-100"}`}
 				aria-hidden="true"
 			>
-				◀
+				◀&#xFE0E;
 			</span>
 		</a>
 	{/if}

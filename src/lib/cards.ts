@@ -10,7 +10,8 @@ export type Suit = (typeof SUITS)[number]
 export type Rank = (typeof RANKS)[number]
 export type Card = string
 
-export const SUIT_SYMBOL: Record<Suit, string> = { S: "♠", H: "♥", D: "♦", C: "♣" }
+/** \uFE0E after each keeps phones from drawing it as an emoji. */
+export const SUIT_SYMBOL: Record<Suit, string> = { S: "♠\uFE0E", H: "♥\uFE0E", D: "♦\uFE0E", C: "♣\uFE0E" }
 export const SUIT_NAME: Record<Suit, string> = { S: "Spades", H: "Hearts", D: "Diamonds", C: "Clubs" }
 
 export const rankOf = (card: Card) => card.slice(0, -1) as Rank

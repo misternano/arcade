@@ -189,7 +189,7 @@
 					rel="noreferrer"
 					class="font-pixel-label text-[0.5rem] text-neon-yellow underline decoration-2 underline-offset-4 hover:text-phosphor"
 				>
-					GitHub ↗
+					GitHub ↗&#xFE0E;
 				</a>
 			</div>
 

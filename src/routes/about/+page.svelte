@@ -88,7 +88,7 @@
 					class="arc-btn arc-btn-ghost tone-lime mt-4"
 					onclick={() => openFaqByQuestion("Do you track me or use ads?")}
 				>
-					Read the FAQ ▶
+					Read the FAQ ▶&#xFE0E;
 				</button>
 			</div>
 		</div>
@@ -113,7 +113,7 @@
 								if (openedIndex !== null) unlockAchievement("open-faq");
 							}}
 						>
-							<span class="font-pixel text-[0.55rem] text-neon-yellow transition-transform group-open:rotate-90" aria-hidden="true">▶</span>
+							<span class="font-pixel text-[0.55rem] text-neon-yellow transition-transform group-open:rotate-90" aria-hidden="true">▶&#xFE0E;</span>
 							{item.q}
 						</summary>
 						<p class="border-t-2 border-line/60 px-4 py-3 pl-10 text-lg leading-snug text-dim">{item.a}</p>
