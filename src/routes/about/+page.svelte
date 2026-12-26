@@ -30,7 +30,7 @@
 		},
 		{
 			q: "What happens if I run out of tokens?",
-			a: "Nothing bad. If you're almost out (under 25 tokens), your balance is automatically topped back up to 500 the next time you start a game or open a page. It never happens in the middle of a hand or a race."
+			a: "Nothing bad. If you're almost out (under 25 tokens), your balance is automatically topped back up to 1,000 the next time you start a game or open a page. It never happens in the middle of a hand or a race."
 		},
 		{
 			q: "Why do the casino games ask me to agree to a warning?",

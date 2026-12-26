@@ -13,7 +13,7 @@ export const STARTING_TOKENS = 1000
 /** Below this a player is running low and gets topped up... */
 export const LOW_BELOW = 25
 /** ...back to this. */
-export const TOP_UP_TO = 500
+export const TOP_UP_TO = 1000
 
 /** A change to the balance, for the badge to show as a floating +/- tag. */
 export type WalletEvent = { id: number; delta: number; label: string }
