@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Game } from "./components";
+	import type { Cell, Dir } from "./components/Game.svelte";
 	import { Token, CoinGate, HowToPlay } from "../components";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
@@ -13,7 +14,6 @@
 			if (next !== debug) debug = next;
 		});
 		try {
-			drawSnake();
 			play();
 			highestScore = loadHighestScore();
 			console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem");
@@ -25,16 +25,13 @@
 	const State = { Playing: 0, End: 1, Paused: 2 } as const;
 	type State = (typeof State)[keyof typeof State];
 
-	type Dir = "YD" | "YU" | "XL" | "XR";
-
 	// The board waits, paused, behind the coin slot until a run is paid for or started free.
 	let gameState = $state<State>(State.Paused);
 	const slot = coinSlot("Snake");
 	const FEE = ECONOMY.snake.fee;
 	const squareCount = 20;
 
-	let board = $state(new Array(squareCount).fill(null).map(() => new Array(squareCount).fill(null)));
-	let snake = $state<Array<[number, number]>>([[5, 5]]);
+	let snake = $state<Cell[]>([[5, 5]]);
 
 	let curDir = $state<Dir>("YD");
 	/** Turns waiting for the next steps, oldest first, so two quick presses both count. */
@@ -42,7 +39,7 @@
 	const queuedDir = $derived(turns[0] ?? null);
 	const MAX_TURNS = 3;
 
-	let apple: [number, number] | null = null;
+	let apple = $state<Cell | null>(null);
 	let highestScore = $state(0);
 	let score = $state<number>(0);
 	let playTimer: ReturnType<typeof setTimeout> | null = null;
@@ -71,20 +68,10 @@
 		turns = [...turns, next];
 	};
 
-	const drawSnake = () => {
-		board = new Array(squareCount).fill(null).map(() => new Array(squareCount).fill(null));
-
-		snake.forEach(([x, y]) => {
-			board[y][x] = "S";
-		});
-
-		if (apple) board[apple[1]][apple[0]] = "A";
-	};
-
-	const getAppleCoordinates: () => [number, number] = () => {
+	const getAppleCoordinates: () => Cell = () => {
 		const x = Math.round(Math.random() * 100) % squareCount;
 		const y = Math.round(Math.random() * 100) % squareCount;
-		const coordinates: [number, number] = [x, y];
+		const coordinates: Cell = [x, y];
 
 		if (snake.find(([sx, sy]) => sx === coordinates[0] && sy === coordinates[1])) return getAppleCoordinates();
 		return coordinates;
@@ -99,7 +86,7 @@
 				turns = turns.slice(1);
 			}
 
-			let prevHead: [number, number] = [snake[0][0], snake[0][1]];
+			let prevHead: Cell = [snake[0][0], snake[0][1]];
 
 			switch (curDir) {
 				case "YD":
@@ -121,6 +108,8 @@
 			}
 
 			if (snake.slice(1).find(([x, y]) => x === snake[0][0] && y === snake[0][1])) {
+				// Stop short of the body it ran into, so the whole snake stays in view.
+				snake[0] = prevHead;
 				if (score === 1) unlockAchievement("snake-tiny-appetite");
 				saveHighestScore();
 				gameState = State.End;
@@ -152,8 +141,6 @@
 			}
 
 			if (score > highestScore) highestScore = score;
-
-			drawSnake();
 		}
 
 		playTimer = setTimeout(play, 150);
@@ -168,7 +155,6 @@
 		else if (gameState === State.Paused) gameState = State.Playing;
 		else {
 			apple = getAppleCoordinates();
-			board = new Array(squareCount).fill(null).map(() => new Array(squareCount).fill(null));
 			snake = [[5, 5]];
 			curDir = "YD";
 			turns = [];
@@ -179,7 +165,6 @@
 			// Another coin (or another free run) and straight back in; the gate shows if the tokens ran out.
 			slot.again(FEE);
 			gameState = slot.waiting ? State.Paused : State.Playing;
-			drawSnake();
 			play();
 		}
 	};
@@ -215,7 +200,7 @@
 		if (e.code === "Space") togglePause();
 	};
 
-	/** The game-over card waits a moment so the crash can play out on the board. */
+	/** The game-over card waits a moment, so the player sees what they hit. */
 	let endShown = $state(false)
 	$effect(() => {
 		if (gameState !== State.End) {
@@ -223,7 +208,7 @@
 			return
 		}
 		const quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-		const id = setTimeout(() => (endShown = true), quick ? 0 : 900)
+		const id = setTimeout(() => (endShown = true), quick ? 0 : 600)
 		return () => clearTimeout(id)
 	})
 
@@ -237,10 +222,9 @@
 		stopDebug?.();
 	});
 
-	// Swipes steer by the board as it looks on screen. The board is stored sideways (a row of `board` is a
-	// screen column), the same as the arrow keys above: left/right move along Y, up/down along X. A turn
-	// fires as soon as the finger has moved far enough, and the next turn measures from there, so one
-	// continuous stroke can steer round a corner without lifting.
+	// Swipes steer by the board as it looks on screen, the same as the arrow keys above: left/right move
+	// along Y, up/down along X. A turn fires as soon as the finger has moved far enough, and the next turn
+	// measures from there, so one continuous stroke can steer round a corner without lifting.
 	const SWIPE_STEP = 18;
 	let swipeFrom: { id: number; x: number; y: number } | null = null;
 
@@ -291,7 +275,7 @@
 	</header>
 
 	<div class="relative">
-		<Game highestScore={highestScore} score={score} board={board} headX={snake[0][0]} headY={snake[0][1]} {snake} crashed={gameState === State.End} />
+		<Game {highestScore} {score} size={squareCount} {snake} dir={curDir} {apple} crashed={gameState === State.End} />
 		<CoinGate {slot} fee={FEE} prize={`${ECONOMY.snake.perApple} tokens per apple`} tone="tone-lime" onstart={() => (gameState = State.Playing)} />
 		{#if (gameState === State.Paused && !slot.waiting) || (gameState === State.End && endShown)}
 			<div class="absolute inset-0 z-20 grid place-items-center p-4">
