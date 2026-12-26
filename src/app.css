@@ -222,6 +222,35 @@
 		4px 4px 0 0 #000;
 }
 
+/*
+ * Icon-only menu tile (the shrunk sidebar): flat at rest, framed on hover, lit on the current page. The
+ * tiles share out the screen's height, so all of them (--menu-items) fit without scrolling.
+ */
+@utility arc-tile {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: clamp(1.625rem, calc((100dvh - 12rem) / var(--menu-items)), 2.5rem);
+	color: color-mix(in srgb, var(--tone) 82%, var(--color-panel));
+	border: 2px solid transparent;
+
+	&:hover,
+	&:focus-visible {
+		color: var(--tone);
+		background-color: color-mix(in srgb, var(--tone) 16%, transparent);
+		border-color: var(--tone);
+	}
+	&[aria-current="page"] {
+		color: var(--color-ink);
+		background-color: var(--tone);
+		border-color: #000;
+		box-shadow:
+			inset -3px -3px 0 0 rgb(0 0 0 / 0.3),
+			inset 3px 3px 0 0 rgb(255 255 255 / 0.4);
+	}
+}
+
 /* Small bordered label. */
 @utility arc-chip {
 	display: inline-flex;

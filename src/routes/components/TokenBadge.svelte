@@ -22,12 +22,12 @@
 <div class={`relative ${className}`}>
 	<div
 		class={`arc-chip tone-yellow flex items-center gap-1.5 tabular-nums ${compact ? "justify-center px-1" : ""}`}
-		title={mounted ? `${$tokens} tokens` : "Tokens"}
+		data-tip={mounted && compact ? `${$tokens.toLocaleString()} tokens` : undefined}
 		data-tokens={mounted ? $tokens : undefined}
 	>
 		<Token size={compact ? 11 : 12} class="shrink-0 fill-current" />
 		<span>{mounted ? (compact ? short($tokens) : $tokens.toLocaleString()) : "…"}</span>
-		{#if !compact}<span class="sr-only">tokens</span>{/if}
+		<span class="sr-only">tokens</span>
 	</div>
 
 	{#each $walletEvents as event (event.id)}

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import "../app.css";
-	import { X, Menu, ChevronLeft, ChevronRight, House, CircleQuestionMark, Trophy } from "@lucide/svelte";
+	import { X, Menu, ChevronLeft, ChevronRight, CircleQuestionMark, Trophy } from "@lucide/svelte";
 	import { CasinoWarning, TokenBadge, Extrude, NavBarGames } from "./components";
 	import { page } from "$app/state";
-	import { normalizePathname, syncLastGameFromPath, type GameMeta } from "#lib/game.ts";
+	import { GAMES, normalizePathname, syncLastGameFromPath, type GameMeta } from "#lib/game.ts";
 	import { afterNavigate, goto } from "$app/navigation";
 	import { onMount } from "svelte";
 	import { readJsonStorage, STORAGE_KEYS, writeJsonStorage } from "#lib/storage.ts";
@@ -28,10 +28,42 @@
 		writeJsonStorage(STORAGE_KEYS.arcade.menu, { collapsed: value });
 	};
 
-	const toggleCollapsed = () => setCollapsed(!collapsed);
+	const toggleCollapsed = () => {
+		hideTip();
+		setCollapsed(!collapsed);
+	};
+
+	// The sidebar's icons name themselves in one tooltip, moved to whichever is hovered or focused. It is
+	// fixed to the page because the sidebar clips (and scrolls) its contents.
+	type Tip = { text: string; tone: string; side: "right" | "top"; x: number; y: number };
+	let tip = $state<Tip | null>(null);
+	let tipTimer: ReturnType<typeof setTimeout> | undefined;
+
+	const hideTip = () => {
+		clearTimeout(tipTimer);
+		tip = null;
+	};
+
+	const showTip = (target: EventTarget | null) => {
+		clearTimeout(tipTimer);
+		const el = target instanceof Element ? target.closest<HTMLElement>("[data-tip]") : null;
+		if (!el) {
+			// A beat's grace, so it slides from item to item instead of blinking across the gaps.
+			tipTimer = setTimeout(hideTip, 80);
+			return;
+		}
+		const box = el.getBoundingClientRect();
+		const middle = box.left + box.width / 2;
+		tip = {
+			text: el.dataset.tip ?? "",
+			tone: getComputedStyle(el).getPropertyValue("--tone"),
+			...(collapsed ? { side: "right", x: middle, y: box.top + box.height / 2 } : { side: "top", x: middle, y: box.top })
+		};
+	};
 
 	afterNavigate(() => {
 		close();
+		hideTip();
 		// Between pages nothing is riding on a round: top up a player who has run low.
 		topUpIfLow();
 	});
@@ -45,7 +77,9 @@
 		if (typeof parsed?.collapsed === "boolean") collapsed = parsed.collapsed;
 
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key === "Escape") close();
+			if (e.key !== "Escape") return;
+			close();
+			hideTip();
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
@@ -104,9 +138,25 @@
 		if (game) unlockGameOpened(game.slug);
 	});
 
+	/** Everything the sidebar lists: the games, Home, and the three buttons at the bottom. */
+	const MENU_ITEMS = GAMES.length + 4;
 	const sidebarWidth = $derived(collapsed ? "4.5rem" : "16rem");
 	const onHome = $derived(currentPath === "/");
 </script>
+
+<!-- The sidebar's bottom row: icon buttons, or plain tiles like the games' when the menu is shrunk. -->
+{#snippet pageLink(href: string, label: string, tone: string, Icon: typeof Trophy)}
+	{@const active = currentPath === href}
+	<a
+		{href}
+		class={cn(tone, collapsed ? "arc-tile" : "arc-btn px-0", !collapsed && !active && "arc-btn-ghost")}
+		aria-label={label}
+		aria-current={active ? "page" : undefined}
+		data-tip={label}
+	>
+		<Icon size={collapsed ? 19 : 14} strokeWidth={collapsed ? 2.25 : 2.5} />
+	</a>
+{/snippet}
 
 <style>
 	@media (min-width: 768px) {
@@ -119,6 +169,43 @@
 	.nav-scroll {
 		scrollbar-width: thin;
 		scrollbar-color: var(--color-line) transparent;
+	}
+
+	.navTip {
+		transform: translate(-50%, calc(-100% - 0.75rem));
+		animation: tip-in 90ms steps(3, end) both;
+	}
+
+	/* Clear of the shrunk sidebar's edge, level with the icon. */
+	.navTip.right {
+		transform: translate(2.75rem, -50%);
+	}
+
+	/* A stepped pixel arrow pointing back at the icon. */
+	.navTip::before {
+		content: "";
+		position: absolute;
+		top: 100%;
+		left: calc(50% - 6px);
+		width: 12px;
+		height: 6px;
+		background: var(--tone);
+		clip-path: polygon(0 0, 100% 0, 100% 34%, 83% 34%, 83% 67%, 67% 67%, 67% 100%, 33% 100%, 33% 67%, 17% 67%, 17% 34%, 0 34%);
+	}
+
+	.navTip.right::before {
+		top: calc(50% - 6px);
+		right: 100%;
+		left: auto;
+		width: 6px;
+		height: 12px;
+		clip-path: polygon(100% 0, 100% 100%, 66% 100%, 66% 83%, 33% 83%, 33% 67%, 0 67%, 0 33%, 33% 33%, 33% 17%, 66% 17%, 66% 0);
+	}
+
+	@keyframes tip-in {
+		from {
+			opacity: 0;
+		}
 	}
 
 	/* The toast's trophy spins in as a solid piece, then keeps turning to catch the light. */
@@ -164,8 +251,12 @@
 		"transition-[width] duration-200 ease-out",
 		collapsed ? "w-[4.5rem]" : "w-64"
 	)}
-	style={`--sidebar-w:${sidebarWidth};`}
+	style={`--sidebar-w:${sidebarWidth};--menu-items:${MENU_ITEMS};`}
 	aria-label="Primary navigation"
+	onpointerover={(e) => e.pointerType === "mouse" && showTip(e.target)}
+	onpointerleave={hideTip}
+	onfocusin={(e) => e.target instanceof Element && e.target.matches(":focus-visible") && showTip(e.target)}
+	onfocusout={hideTip}
 >
 	<div class="arc-panel flex h-full w-full flex-col overflow-hidden">
 		<!-- The logo (home) and your tokens share one block, so the game list gets the height. -->
@@ -181,42 +272,23 @@
 			<TokenBadge compact={collapsed} />
 		</div>
 
-		<nav class="nav-scroll flex-1 overflow-y-auto px-2 pt-3 pb-2" aria-label="Games">
+		<nav class={cn("nav-scroll flex-1 overflow-y-auto px-2 pb-2", collapsed ? "pt-2" : "pt-3")} aria-label="Games" onscroll={hideTip}>
 			<NavBarGames {collapsed} />
 		</nav>
 
 		<!-- One row of icon buttons (a column when the menu is shrunk); each says what it is on hover. -->
-		<div class={cn("grid border-t-2 border-line bg-ink/30 p-2.5", collapsed ? "grid-cols-1 gap-1.5 *:py-1.5" : "grid-cols-4 gap-2")}>
-			<a href="/" class={cn("arc-btn tone-yellow px-0", !onHome && "arc-btn-ghost")} aria-label={onHome ? "Home" : "Return home"} title="Home" aria-current={onHome ? "page" : undefined}>
-				<House size="14" strokeWidth={2.5} />
-			</a>
-			<a
-				href="/achievements"
-				class={cn("arc-btn tone-pink px-0", currentPath !== "/achievements" && "arc-btn-ghost")}
-				aria-current={currentPath === "/achievements" ? "page" : undefined}
-				aria-label="Trophies"
-				title="Trophies"
-			>
-				<Trophy size="14" strokeWidth={2.5} />
-			</a>
-			<a
-				href="/about"
-				class={cn("arc-btn tone-cyan px-0", currentPath !== "/about" && "arc-btn-ghost")}
-				aria-label="About and FAQ"
-				title="About & FAQ"
-				aria-current={currentPath === "/about" ? "page" : undefined}
-			>
-				<CircleQuestionMark size="14" strokeWidth={2.5} />
-			</a>
+		<div class={cn("grid border-t-2 border-line bg-ink/30", collapsed ? "grid-cols-1 px-2 py-2" : "grid-cols-3 gap-2 p-2.5")}>
+			{@render pageLink("/achievements", "Trophies", "tone-pink", Trophy)}
+			{@render pageLink("/about", "About & FAQ", "tone-cyan", CircleQuestionMark)}
 			<button
 				type="button"
 				onclick={toggleCollapsed}
-				class="arc-btn arc-btn-ghost tone-violet px-0"
-				aria-label={collapsed ? "Expand menu" : "Collapse menu"}
-				title={collapsed ? "Expand menu" : "Shrink menu"}
+				class={cn("tone-violet", collapsed ? "arc-tile" : "arc-btn arc-btn-ghost px-0")}
+				aria-label={collapsed ? "Expand menu" : "Shrink menu"}
+				data-tip={collapsed ? "Expand menu" : "Shrink menu"}
 			>
 				{#if collapsed}
-					<ChevronRight size="14" strokeWidth={3} />
+					<ChevronRight size="19" strokeWidth={2.5} />
 				{:else}
 					<ChevronLeft size="14" strokeWidth={3} />
 				{/if}
@@ -224,6 +296,19 @@
 		</div>
 	</div>
 </aside>
+
+{#if tip}
+	<div
+		class={cn(
+			"navTip font-pixel-label pointer-events-none fixed z-[70] border-2 border-(--tone) bg-ink px-2.5 py-1.5 whitespace-nowrap text-(--tone) shadow-[4px_4px_0_0_#000]",
+			tip.side
+		)}
+		style={`--tone:${tip.tone};left:${tip.x}px;top:${tip.y}px;`}
+		aria-hidden="true"
+	>
+		{tip.text}
+	</div>
+{/if}
 
 <nav class="fixed inset-x-0 top-3 z-50 px-3 sm:px-6 md:hidden" aria-label="Primary navigation">
 	<div class="mx-auto max-w-6xl">
@@ -250,10 +335,10 @@
 		</div>
 
 		{#if open}
-			<div class="arc-panel animate-pop-in mt-3 flex flex-col gap-3 p-3">
-				<NavBarGames onnavigate={close} />
-				<div class="grid grid-cols-2 gap-2.5 border-t-2 border-line pt-3">
-					<a href="/achievements" class="arc-btn arc-btn-ghost tone-yellow" onclick={close}>
+			<div class="arc-panel animate-pop-in mt-3 flex max-h-[calc(100dvh-6.25rem)] flex-col gap-3 p-3">
+				<div class="nav-scroll min-h-0 flex-1 overflow-y-auto"><NavBarGames onnavigate={close} /></div>
+				<div class="grid shrink-0 grid-cols-2 gap-2.5 border-t-2 border-line pt-3">
+					<a href="/achievements" class="arc-btn arc-btn-ghost tone-pink" onclick={close}>
 						<Trophy size="14" strokeWidth={2.5} /> Trophies
 					</a>
 					<a href="/about" class="arc-btn arc-btn-ghost tone-cyan" onclick={close}>
