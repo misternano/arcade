@@ -1,4 +1,4 @@
-# BKCLB.dev Arcade
+# Nanos Arcade
 
 This repository contains the source code and assets for my personal portfolio website. The portfolio showcases my skills, projects, and experiences in the field of software development.
 

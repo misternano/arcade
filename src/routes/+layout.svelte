@@ -266,11 +266,11 @@
 	<div class="arc-panel flex h-full w-full flex-col overflow-hidden">
 		<!-- The logo (home) and your tokens share one block, so the game list gets the height. -->
 		<div class={cn("flex flex-col border-b-2 border-line bg-ink/40", collapsed ? "gap-2.5 px-1.5 py-3" : "gap-3 px-3 py-3.5")}>
-			<a href="/" class={cn("block transition-opacity hover:opacity-80", collapsed ? "text-center" : "flex items-baseline gap-2.5 px-1")} aria-label="BKCLB Arcade home">
+			<a href="/" class={cn("block transition-opacity hover:opacity-80", collapsed ? "text-center" : "flex items-baseline gap-2.5 px-1")} aria-label="Nanos Arcade home">
 				{#if collapsed}
-					<span class="arc-title tone-yellow block text-[0.55rem]">BKCLB</span>
+					<span class="arc-title tone-yellow block text-[0.55rem]">Nanos</span>
 				{:else}
-					<span class="arc-title tone-yellow text-[0.95rem] tracking-wide">BKCLB</span>
+					<span class="arc-title tone-yellow text-[0.95rem] tracking-wide">Nanos</span>
 					<span class="arc-title tone-pink text-[0.7rem] tracking-[0.3em]">Arcade</span>
 				{/if}
 			</a>
@@ -318,8 +318,8 @@
 <nav class="fixed inset-x-0 top-3 z-50 px-3 sm:px-6 md:hidden" aria-label="Primary navigation">
 	<div class="mx-auto max-w-6xl">
 		<div class="arc-panel flex items-center justify-between gap-3 px-3 py-2.5">
-			<a href="/" class="flex items-baseline gap-2" onclick={close} aria-label="BKCLB Arcade home">
-				<span class="arc-title tone-yellow text-[0.8rem]">BKCLB</span>
+			<a href="/" class="flex items-baseline gap-2" onclick={close} aria-label="Nanos Arcade home">
+				<span class="arc-title tone-yellow text-[0.8rem]">Nanos</span>
 				<span class="arc-title tone-pink text-[0.6rem] tracking-[0.25em]">Arcade</span>
 			</a>
 

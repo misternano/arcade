@@ -8,10 +8,10 @@
 </script>
 
 <svelte:head>
-	<title>BKCLB Arcade | Crazy Eights</title>
+	<title>Nanos Arcade | Crazy Eights</title>
 	<meta property="og:type" content="website" />
 	<meta property="og:locale" content="en_US" />
-	<meta property="og:site_name" content="arcade.bkclb.dev" />
+	<meta property="og:site_name" content="arcade.nanos.club" />
 	<meta property="og:title" content="ARCADE | Crazy Eights" />
 	<meta property="og:description" content="Made with <3 in SvelteKit." />
 </svelte:head>

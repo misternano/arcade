@@ -9,7 +9,7 @@
 			a: "No ads, no analytics trackers, no accounts. The site is built for quiet, focused play."
 		},
 		{
-			q: "What is BKCLB Arcade?",
+			q: "What is Nanos Arcade?",
 			a: "A small collection of minimal arcade-style games that load fast and stay out of your way."
 		},
 		{
@@ -68,7 +68,7 @@
 <main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
 	<section class="mx-auto w-full max-w-3xl">
 		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; About</p>
-		<h1 class="arc-title tone-pink mt-4 text-3xl sm:text-5xl">BKCLB Arcade</h1>
+		<h1 class="arc-title tone-pink mt-4 text-3xl sm:text-5xl">Nanos Arcade</h1>
 		<p class="mt-5 text-xl leading-snug text-dim sm:text-2xl">
 			A tiny arcade cabinet on the web: quick-loading games, clean UI, and nothing competing for your
 			attention.
@@ -122,7 +122,7 @@
 			</div>
 		</div>
 		<p class="font-pixel-label mt-10 text-center text-[0.5rem] text-faint">
-			BKCLB Arcade · built for quiet, focused play
+			Nanos Arcade · built for quiet, focused play
 		</p>
 	</section>
 </main>

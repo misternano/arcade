@@ -60,11 +60,15 @@
 	const toneOf = (path: string) => GAMES.find((g) => g.path === path)?.tone ?? "tone-cyan";
 </script>
 
+<svelte:head>
+	<title>Nanos Arcade</title>
+</svelte:head>
+
 <main class="min-h-screen px-5 pt-28 pb-16 md:pt-14">
 	<div class="mx-auto max-w-5xl">
 		<section class="flex flex-col items-center text-center">
 			<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">★ me when i click bombs ★</p>
-			<h1 class="logoStage mt-7" aria-label="BKCLB Arcade">
+			<h1 class="logoStage mt-7" aria-label="Nanos Arcade">
 				<span class="logoSway block [transform-style:preserve-3d]">
 					<span class="flex flex-col items-center gap-3 transition-transform duration-300 ease-out [transform-style:preserve-3d] sm:gap-4" style={`transform: rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`}>
 						<Extrude
@@ -75,7 +79,7 @@
 							shade="#8a6800"
 							faceShadow="0 0 18px color-mix(in srgb, var(--color-neon-yellow) 55%, transparent)"
 						>
-							BKCLB
+							Nanos
 						</Extrude>
 						<Extrude
 							class="arc-title tone-pink text-xl tracking-[0.45em] sm:text-3xl md:text-4xl"
@@ -229,7 +233,7 @@
 </main>
 
 <footer class="font-pixel-label pb-8 text-center text-[0.5rem] text-faint">
-	BKCLB Arcade · built for quiet, focused play · © {new Date().getFullYear()}
+	Nanos Arcade · built for quiet, focused play · © {new Date().getFullYear()}
 </footer>
 
 <style>

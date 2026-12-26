@@ -8,10 +8,10 @@
 </script>
 
 <svelte:head>
-	<title>BKCLB Arcade | Four in a Row</title>
+	<title>Nanos Arcade | Four in a Row</title>
 	<meta property="og:type" content="website" />
 	<meta property="og:locale" content="en_US" />
-	<meta property="og:site_name" content="arcade.bkclb.dev" />
+	<meta property="og:site_name" content="arcade.nanos.club" />
 	<meta property="og:title" content="ARCADE | Four in a Row" />
 	<meta property="og:description" content="Made with <3 in SvelteKit." />
 </svelte:head>
