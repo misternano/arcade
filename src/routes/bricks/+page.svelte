@@ -3,7 +3,7 @@
 	import { Heart } from "@lucide/svelte"
 	import Scene3D from "#lib/three/Scene3D.svelte"
 	import { NEON } from "#lib/three/overlay.ts"
-	import { Token, CoinGate, DebugPanel } from "../components"
+	import { Token, CoinGate, DebugPanel, HowToPlay } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
@@ -446,11 +446,13 @@
 		<button type="button" onclick={togglePause} class={`${paused || slot.waiting || hud.status === "over" ? "invisible" : ""} arc-btn arc-btn-ghost tone-pink mt-5`}>
 			Pause
 		</button>
-		<p class="font-pixel-label mt-5 text-center text-[0.5rem] leading-loose text-faint">Drag / ← → / A D · Space launch · P pause</p>
-		<p class="mt-3 flex max-w-md flex-wrap justify-center gap-x-3 gap-y-1 text-center text-base leading-tight text-dim" aria-label="Power-ups">
-			{#each Object.entries(POWERS) as [kind, power] (kind)}
-				<span><span class="font-pixel text-[0.55rem]" style={`color:${POWER_CSS[kind as PowerKind]}`}>{power.letter}</span> {power.name}</span>
-			{/each}
-		</p>
+		<HowToPlay class="mt-5">
+			<p>Break every brick; don't drop the ball. Drag, arrows or A/D to move. Space launches, P pauses.</p>
+			<p class="flex flex-wrap justify-center gap-x-3 gap-y-1" aria-label="Power-ups">
+				{#each Object.entries(POWERS) as [kind, power] (kind)}
+					<span><span class="font-pixel text-[0.55rem]" style={`color:${POWER_CSS[kind as PowerKind]}`}>{power.letter}</span> {power.name}</span>
+				{/each}
+			</p>
+		</HowToPlay>
 	</div>
 </main>

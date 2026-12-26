@@ -5,7 +5,7 @@
 	import { onMount, untrack } from "svelte";
 	import { unlockAchievement } from "#lib/achievements.ts";
 	import { debugFlag } from "#lib/debugFlag.svelte.ts";
-	import { Token, CoinGate, DebugPanel } from "../components";
+	import { Token, CoinGate, DebugPanel, HowToPlay } from "../components";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
 
@@ -359,9 +359,10 @@
 
 	<Selector noteMode={noteMode} toggleNoteMode={() => noteMode = !noteMode} onNumberSelect={handleNumberButtonClick} />
 
-	<p class="font-pixel-label mt-6 text-center text-[0.5rem] leading-loose text-faint">
-		Arrows move · 1-9 fill · Space notes · Del erase
-	</p>
+	<HowToPlay class="mt-6">
+		<p>Fill every row, column and 3×3 box with 1–9, each once.</p>
+		<p>Keys: arrows move, 1–9 fill, Space switches notes, Del erases.</p>
+	</HowToPlay>
 </main>
 
 <style>

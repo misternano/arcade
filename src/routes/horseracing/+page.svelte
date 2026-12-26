@@ -4,7 +4,7 @@
 	import RaceCanvas from "./components/RaceCanvas.svelte"
 	import { betReturn, form, formatOdds, newCard, run, type Bet, type BetKind, type Card, type Trace } from "./lib/race"
 	import type { RaceView } from "./lib/raceScene"
-	import { Token, DebugPanel } from "../components"
+	import { Token, DebugPanel, HowToPlay } from "../components"
 	import { tokens, earn, spend, topUpIfLow } from "#lib/wallet.ts"
 	import { unlockAchievement } from "#lib/achievements.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
@@ -229,10 +229,7 @@
 		<div class="grid gap-5 lg:grid-cols-[1fr_20rem]">
 			<!-- The race card -->
 			<section class="arc-panel tone-yellow p-3 sm:p-4" aria-label="Race card">
-				<div class="mb-3 flex items-baseline justify-between gap-3">
-					<p class="font-pixel-label text-[0.55rem] text-(--tone)">Race card</p>
-					<p class="text-base leading-none text-faint">Win: 1st · Place: top 3</p>
-				</div>
+				<p class="font-pixel-label mb-3 text-[0.55rem] text-(--tone)">Race card</p>
 				{#if card}
 					<ul class="flex flex-col gap-2">
 						{#each card.horses as horse, i (horse.id)}
@@ -357,5 +354,10 @@
 				{/if}
 			</section>
 		</div>
+
+		<HowToPlay>
+			<p>Bet on a horse to win (1st) or place (top 3). A bet that lands pays your stake times the odds.</p>
+			<p>SPD: speed · STA: stamina · FIN: finishing kick</p>
+		</HowToPlay>
 	</div>
 </main>

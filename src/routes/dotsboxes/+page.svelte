@@ -24,7 +24,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord, pointerWithin } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Token, CoinGate, DebugPanel, PeerCursor, RoomPanel } from "../components"
+	import { Token, CoinGate, DebugPanel, HowToPlay, PeerCursor, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { earn } from "#lib/wallet.ts"
@@ -549,9 +549,8 @@
 		{#if online}
 			<RoomPanel room={room} {inMatch} onCreated={() => room.send({ type: "reset", size: settings.size })} />
 		{/if}
+		<HowToPlay>
+			<p>Take turns drawing lines. Close a box to claim it and go again. Most boxes wins.</p>
+		</HowToPlay>
 	</section>
-
-	<p class="font-pixel-label mx-auto mt-6 max-w-xl text-center text-[0.5rem] leading-loose text-faint">
-		Take turns drawing lines · close a box to claim it and move again · most boxes wins
-	</p>
 </main>

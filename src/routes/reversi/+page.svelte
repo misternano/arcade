@@ -9,7 +9,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Board8, Token, CoinGate, DebugPanel, RoomPanel } from "../components"
+	import { Board8, Token, CoinGate, DebugPanel, HowToPlay, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { earn } from "#lib/wallet.ts"
@@ -392,17 +392,13 @@
 				</button>
 			</div>
 		</fieldset>
-		<p class="text-center text-lg leading-tight text-dim">
-			Place a disc to trap a line of theirs between two of yours — every trapped disc flips. No move? You pass. Most discs at the end wins.
-		</p>
 		{#if online}
 			<RoomPanel {room} {inMatch} onCreated={() => room.send({ type: "reset" })} />
 		{/if}
+		<HowToPlay>
+			<p>Place a disc to trap a line of theirs between two of yours — every trapped disc flips. No move? You pass. Most discs at the end wins.</p>
+		</HowToPlay>
 	</section>
-
-	<p class="font-pixel-label mx-auto mt-6 max-w-xl text-center text-[0.5rem] leading-loose text-faint">
-		Dots show where you can play · corners can't be flipped back
-	</p>
 </main>
 
 <style>

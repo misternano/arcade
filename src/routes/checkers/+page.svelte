@@ -9,7 +9,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Board8, Token, CoinGate, DebugPanel, RoomPanel } from "../components"
+	import { Board8, Token, CoinGate, DebugPanel, HowToPlay, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { earn } from "#lib/wallet.ts"
@@ -423,17 +423,13 @@
 				</button>
 			</div>
 		</fieldset>
-		<p class="text-center text-lg leading-tight text-dim">
-			Move diagonally forward; jump to take. If you can take, you must — and keep jumping while you can. Reach the far row to be crowned: kings move both ways.
-		</p>
 		{#if online}
 			<RoomPanel {room} {inMatch} onCreated={() => room.send({ type: "reset" })} />
 		{/if}
+		<HowToPlay>
+			<p>Move diagonally forward; jump to take. If you can take, you must — and keep jumping while you can. Reach the far row to be crowned: kings move both ways. Run out of moves and you lose.</p>
+		</HowToPlay>
 	</section>
-
-	<p class="font-pixel-label mx-auto mt-6 max-w-xl text-center text-[0.5rem] leading-loose text-faint">
-		Click a piece, then where it goes · glowing pieces can move · no moves left loses
-	</p>
 </main>
 
 <style>

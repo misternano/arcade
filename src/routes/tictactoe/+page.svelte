@@ -988,12 +988,10 @@
 					<RotateCcw size={14} strokeWidth={2.5} /> New game
 				</button>
 			</div>
-			<p class="font-pixel-label text-center text-[0.5rem] text-faint">X moves first</p>
 		{:else if local}
 			<button type="button" class="arc-btn tone-yellow" onclick={() => newRound()}>
 				<RotateCcw size={14} strokeWidth={2.5} /> New game
 			</button>
-			<p class="font-pixel-label text-center text-[0.5rem] text-faint">Take turns on this screen · X moves first</p>
 		{:else}
 			<p class="text-center text-xl leading-tight text-dim">
 				<span class="text-phosphor">{me}</span>

@@ -6,7 +6,7 @@
 	import { unlockAchievement } from "#lib/achievements.ts";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
-	import { Token, CoinGate } from "../components";
+	import { Token, CoinGate, HowToPlay } from "../components";
 
 	onMount(() => {
 		stopDebug = watchDebugFlag("minesweeper", (next) => {
@@ -212,9 +212,10 @@
 				</div>
 			{/if}
 		</div>
-
-		<p class="font-pixel-label text-center text-[0.5rem] leading-loose text-faint">
-			Click reveal · right-click flag · click a number to chord
-		</p>
 	</div>
+
+	<!-- Outside the column above, which is only as wide as the board. -->
+	<HowToPlay class="mt-5">
+		<p>Click to reveal, right-click to flag. A number says how many mines touch it; once they're all flagged, click it to open the rest.</p>
+	</HowToPlay>
 </main>

@@ -5,6 +5,7 @@ import CasinoWarning from "./CasinoWarning.svelte";
 import CoinGate from "./CoinGate.svelte";
 import DebugPanel from "./DebugPanel.svelte";
 import Extrude from "./Extrude.svelte";
+import HowToPlay from "./HowToPlay.svelte";
 import NavBarGames from "./NavBarGames.svelte";
 import PeerCursor from "./PeerCursor.svelte";
 import PlayingCard from "./PlayingCard.svelte";
@@ -18,6 +19,7 @@ export {
 	CoinGate,
 	DebugPanel,
 	Extrude,
+	HowToPlay,
 	NavBarGames,
 	PeerCursor,
 	PlayingCard,

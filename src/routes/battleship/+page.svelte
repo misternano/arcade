@@ -33,7 +33,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Token, DebugPanel, RoomPanel } from "../components"
+	import { Token, DebugPanel, HowToPlay, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { tokens, earn, topUpIfLow } from "#lib/wallet.ts"
@@ -653,9 +653,6 @@
 							Free battle (no prize)
 						</button>
 					{/if}
-					<p class="text-lg leading-snug text-faint">
-						Pick a ship, then click where its front goes. R rotates. Click a placed ship to move it.
-					</p>
 				</div>
 			</div>
 		{:else}
@@ -768,5 +765,9 @@
 		{#if online}
 			<RoomPanel room={room} {inMatch} />
 		{/if}
+		<HowToPlay>
+			<p>Pick a ship, then click where its front goes. Click a placed ship to move it. Then take turns firing: sink the whole fleet to win.</p>
+			<p>Keys: R rotates.</p>
+		</HowToPlay>
 	</section>
 </main>

@@ -22,7 +22,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord, pointerWithin } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Token, CoinGate, DebugPanel, PeerCursor, RoomPanel } from "../components"
+	import { Token, CoinGate, DebugPanel, HowToPlay, PeerCursor, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { earn } from "#lib/wallet.ts"
@@ -442,11 +442,11 @@
 		{#if online}
 			<RoomPanel {room} {inMatch} onCreated={() => room.send({ type: "reset" })} />
 		{/if}
+		<HowToPlay>
+			<p>Get four in a line to win: across, down or diagonal.</p>
+			<p>Keys: 1–7 drop a disc.</p>
+		</HowToPlay>
 	</section>
-
-	<p class="font-pixel-label mx-auto mt-6 max-w-xl text-center text-[0.5rem] leading-loose text-faint">
-		Click a column or press 1–7 · four in a line wins · across, down or diagonal
-	</p>
 </main>
 
 <style>

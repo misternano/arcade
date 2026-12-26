@@ -19,7 +19,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord, pointerWithin } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Token, CoinGate, DebugPanel, PeerCursor, PlayingCard, RoomPanel } from "../components"
+	import { Token, CoinGate, DebugPanel, HowToPlay, PeerCursor, PlayingCard, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { earn } from "#lib/wallet.ts"
@@ -618,18 +618,17 @@
 				</button>
 			</div>
 		</fieldset>
-		<p class="text-center text-lg leading-tight text-dim">
-			Match the suit or rank · 8s are wild, you pick the suit{#if settings.actions}<br />2: next player draws two and misses a go · J: skip · Q: reverse{/if}
-		</p>
-
 		{#if online}
 			<RoomPanel {room} {inMatch} onCreated={() => room.send({ type: "reset", actions: settings.actions })} />
 		{/if}
+		<HowToPlay>
+			<p>Match the suit or rank on the pile. 8s are wild: you pick the suit. First to go out wins.</p>
+			{#if settings.actions}
+				<p>2: next player draws two and misses a go · J: skip · Q: reverse</p>
+			{/if}
+			<p>Keys: D draws, K keeps a drawn card.</p>
+		</HowToPlay>
 	</section>
-
-	<p class="font-pixel-label mx-auto mt-6 max-w-xl text-center text-[0.5rem] leading-loose text-faint">
-		Click a card to play it · D to draw · K to keep a drawn card · first to go out wins
-	</p>
 </main>
 
 <style>

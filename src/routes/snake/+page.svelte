@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Game } from "./components";
-	import { Token, CoinGate } from "../components";
+	import { Token, CoinGate, HowToPlay } from "../components";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
 	import { onDestroy, onMount } from "svelte";
@@ -324,7 +324,8 @@
 	>
 		Pause
 	</button>
-	<p class="font-pixel-label mt-6 text-center text-[0.5rem] leading-loose text-faint">
-		Arrows / WASD / swipe · Space pause
-	</p>
+	<HowToPlay class="mt-6">
+		<p>Eat apples to grow. Go off one edge and you come back on the other; run into yourself and it's over.</p>
+		<p>Arrows, WASD or swipe to steer. Space pauses.</p>
+	</HowToPlay>
 </main>

@@ -24,7 +24,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Board8, Token, CoinGate, DebugPanel, RoomPanel } from "../components"
+	import { Board8, Token, CoinGate, DebugPanel, HowToPlay, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { earn } from "#lib/wallet.ts"
@@ -575,17 +575,13 @@
 				</button>
 			</div>
 		</fieldset>
-		<p class="text-center text-lg leading-tight text-dim">
-			Every rule's in: castle by moving your king two squares, take en passant, and promote on the last rank. Stalemate, threefold repetition and the fifty-move rule are draws.
-		</p>
 		{#if online}
 			<RoomPanel {room} {inMatch} onCreated={() => room.send({ type: "reset" })} />
 		{/if}
+		<HowToPlay>
+			<p>Every rule's in: castle by moving your king two squares, take en passant, and promote on the last rank. Stalemate, threefold repetition and the fifty-move rule are draws.</p>
+		</HowToPlay>
 	</section>
-
-	<p class="font-pixel-label mx-auto mt-6 max-w-xl text-center text-[0.5rem] leading-loose text-faint">
-		Click a piece, then where it goes · dots move, rings take · a red glow means check
-	</p>
 </main>
 
 <style>
