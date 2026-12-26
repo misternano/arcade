@@ -39,7 +39,40 @@
 		}
 	};
 
+	// Holding a finger on a square flags it. Android reports that as a right-click; iPhones report nothing,
+	// so the hold is timed here, and `held` keeps whatever else the same touch sends from counting too,
+	// until the next touch, click or key.
+	const HOLD_MS = 400;
+	const SLIP_PX = 10;
+	let touch: { x: number; y: number } | null = null;
+	let hold: ReturnType<typeof setTimeout> | undefined;
+	let held = false;
+
+	const flag = () => {
+		clearTimeout(hold);
+		if (held) return;
+		held = touch !== null;
+		onFlag();
+	};
+
+	const handlePointerDown = (e: PointerEvent) => {
+		held = false;
+		touch = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY };
+		if (touch && !cell.revealed) hold = setTimeout(flag, HOLD_MS);
+	};
+
+	const handlePointerMove = (e: PointerEvent) => {
+		if (touch && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > SLIP_PX) clearTimeout(hold);
+	};
+
+	/** The finger lifted, or the browser took the touch over to scroll. */
+	const handlePointerEnd = () => {
+		clearTimeout(hold);
+		touch = null;
+	};
+
 	const handleClick = () => {
+		if (held) return;
 		if (cell.revealed) {
 			onChord();
 			return;
@@ -49,7 +82,7 @@
 
 	const handleContextMenu = (e: MouseEvent) => {
 		e.preventDefault();
-		onFlag();
+		flag();
 	};
 </script>
 
@@ -58,6 +91,11 @@
 	aria-label={`Cell ${cell.row + 1}, ${cell.col + 1}`}
 	onclick={handleClick}
 	oncontextmenu={handleContextMenu}
+	onpointerdown={handlePointerDown}
+	onpointermove={handlePointerMove}
+	onpointerup={handlePointerEnd}
+	onpointercancel={handlePointerEnd}
+	onkeydown={() => (held = false)}
 	data-cell={`${cell.row}-${cell.col}`}
 	onmouseenter={() => onHover?.()}
 	onmouseleave={() => onLeave?.()}

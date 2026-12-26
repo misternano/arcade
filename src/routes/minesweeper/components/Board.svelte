@@ -37,9 +37,10 @@
 </script>
 
 <div class="arc-panel tone-cyan max-w-full overflow-auto p-2 sm:p-3">
+	<!-- Nothing here to select or preview: a held finger is a flag. -->
 	<div
 		bind:this={well}
-		class="arc-well relative mx-auto grid w-fit gap-px bg-line/40 p-1 pt-6"
+		class="arc-well relative mx-auto grid w-fit gap-px bg-line/40 p-1 pt-6 select-none [-webkit-touch-callout:none]"
 		style={`grid-template-columns: repeat(${grid[0]?.length ?? 0}, max-content);`}
 	>
 		{#each grid as row, r}

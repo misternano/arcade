@@ -216,6 +216,6 @@
 
 	<!-- Outside the column above, which is only as wide as the board. -->
 	<HowToPlay class="mt-5">
-		<p>Click to reveal, right-click to flag. A number says how many mines touch it; once they're all flagged, click it to open the rest.</p>
+		<p>Click to reveal, right-click (or hold, on a touch screen) to flag. A number says how many mines touch it; once they're all flagged, click it to open the rest.</p>
 	</HowToPlay>
 </main>
