@@ -1,17 +1,14 @@
 <script lang="ts">
 	import { Board, GameHeader } from "./components";
 	import { minesweeper } from "./lib/util";
-	import { onDestroy, onMount, untrack } from "svelte";
-	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
+	import { onMount, untrack } from "svelte";
+	import { debugFlag } from "#lib/debugFlag.svelte.ts";
 	import { unlockAchievement } from "#lib/achievements.ts";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
-	import { Token, CoinGate, HowToPlay } from "../components";
+	import { Token, CoinGate, DebugPanel, HowToPlay } from "../components";
 
 	onMount(() => {
-		stopDebug = watchDebugFlag("minesweeper", (next) => {
-			if (next !== debug) debug = next;
-		});
 		console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem;width:100%;");
 	})
 
@@ -101,9 +98,7 @@
 		minesweeper.reset();
 	};
 
-	// Handling debug menu
-	let debug = $state(false)
-	let stopDebug: StopWatchingDebug | null = null
+	const debug = debugFlag("minesweeper");
 
 	let hovered = $state<{ r: number; c: number } | null>(null);
 	let manualFlagsThisGame = 0;
@@ -147,21 +142,10 @@
 			}
 		});
 	});
-
-	onDestroy(() => {
-		stopDebug?.();
-	});
 </script>
 
-{#if debug}
-	<div class="arc-panel tone-yellow fixed top-20 right-4 z-40 w-60 space-y-1 p-3 text-lg leading-tight">
-		<div class="flex justify-between">
-			<span class="font-pixel-label text-[0.5rem] text-neon-yellow">Debug</span>
-			<span>status: {$minesweeper.status}</span>
-		</div>
-		<div class="flex justify-between"><span class="text-dim">cell</span><span>{hoveredLabel}</span></div>
-		<button type="button" onclick={playAgain} class="arc-btn tone-yellow mt-2 w-full">Reset</button>
-	</div>
+{#if debug.on}
+	<DebugPanel status={`status: ${$minesweeper.status}`} rows={[["cell", hoveredLabel]]} onReset={playAgain} />
 {/if}
 
 <main class="@container min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">

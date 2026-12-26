@@ -2,18 +2,15 @@
 	import { onDestroy, onMount, untrack } from "svelte"
 	import { get } from "svelte/store"
 	import { Hand } from "./components"
-	import { Token } from "../components"
+	import { DebugPanel, Token } from "../components"
 	import { createBlackjackStore, handValue, outcomeMessage, isTenValue, type GameRules, type GameState, type Outcome } from "./lib/util"
 	import { HandCoins } from "@lucide/svelte"
 	import { balance, tokens as wallet, earn, spend, TOP_UP_TO, topUpIfLow } from "#lib/wallet.ts";
 	import { playerName } from "#lib/profile.ts";
-	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
+	import { debugFlag } from "#lib/debugFlag.svelte.ts";
 	import { incrementAchievementProgress, markAchievementProgress, readAchievementProgress, unlockAchievement, unlockBlackjackTokenAchievements } from "#lib/achievements.ts";
 
 	onMount(() => {
-		stopDebug = watchDebugFlag("blackjack", (next) => {
-			if (next !== debug) debug = next;
-		});
 		// The bankroll is the arcade-wide token balance.
 		const stopWallet = wallet.subscribe((n) => (tokens = n))
 		bet = Math.max(1, Math.min(bet, tokens || 1))
@@ -273,13 +270,7 @@
 	let reqBetCap = $derived(totalBet + add <= MAX_TOTAL_BET)
 	let reqTokens = $derived(tokens >= add)
 
-	// Handling debug menu
-	let debug = $state(false)
-	let stopDebug: StopWatchingDebug | null = null
-
-	onDestroy(() => {
-		stopDebug?.();
-	});
+	const debug = debugFlag("blackjack")
 
 	// The tokens on each hand's spot: the bet being lined up before a deal, the stake while playing, and the
 	// stake plus winnings once a round is won.
@@ -300,21 +291,20 @@
 		o === "push" ? "tone-violet" : o.startsWith("player") || o === "dealer_bust" ? "tone-lime" : "tone-red"
 </script>
 
-{#if debug}
-	<div class="arc-panel tone-yellow fixed top-20 right-4 z-40 w-72 space-y-1 p-3 text-lg leading-tight">
-		<div class="flex justify-between">
-			<span class="font-pixel-label text-[0.5rem] text-neon-yellow">Debug</span>
-			<span class={canSplit ? "text-neon-lime" : "text-neon-red"}>canSplit: {String(canSplit)}</span>
-		</div>
-		<div class="flex justify-between"><span class="text-dim">round === playing</span><span>{String(reqRoundPlaying)} ({gs.round})</span></div>
-		<div class="flex justify-between"><span class="text-dim">hand has 2 cards</span><span>{String(reqTwoCards)} (len {cur.length})</span></div>
-		<div class="flex justify-between"><span class="text-dim">pair matches</span><span>{String(reqPair)}</span></div>
-		<div class="flex justify-between"><span class="text-dim">totalBet + add ≤ {MAX_TOTAL_BET}</span><span>{String(reqBetCap)} ({totalBet + add})</span></div>
-		<div class="flex justify-between"><span class="text-dim">tokens ≥ add</span><span>{String(reqTokens)} ({tokens} ≥ {add})</span></div>
-		<div class="flex justify-between"><span class="text-dim">shoe remaining</span><span>{gs.shoe.length}</span></div>
-		<div class="flex justify-between"><span class="text-dim">discard</span><span>{gs.discard.length}</span></div>
-		<button class="arc-btn tone-yellow mt-2 w-full" onclick={doReset}>Reset</button>
-	</div>
+{#if debug.on}
+	<DebugPanel
+		status={`canSplit: ${canSplit}`}
+		rows={[
+			["round === playing", `${reqRoundPlaying} (${gs.round})`],
+			["hand has 2 cards", `${reqTwoCards} (len ${cur.length})`],
+			["pair matches", String(reqPair)],
+			[`totalBet + add ≤ ${MAX_TOTAL_BET}`, `${reqBetCap} (${totalBet + add})`],
+			["tokens ≥ add", `${reqTokens} (${tokens} ≥ ${add})`],
+			["shoe remaining", gs.shoe.length],
+			["discard", gs.discard.length]
+		]}
+		onReset={doReset}
+	/>
 {/if}
 
 <main class="min-h-screen px-4 pt-28 pb-16 sm:px-5 md:pt-14">

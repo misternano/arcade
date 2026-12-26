@@ -84,6 +84,12 @@ export type StorageKey = ArcadeStorageKey | GameStorageKey | AchievementStorageK
 /** Games that have a per-game debug flag. */
 export type DebugGameId = { [K in keyof GameStorageMap]: "debug" extends keyof GameStorageMap[K] ? K : never }[keyof GameStorageMap];
 
+/** Every debug key: the arcade-wide one, then each game's. */
+export const DEBUG_KEYS: ReadonlyArray<StorageKey> = [
+	STORAGE_KEYS.arcade.debug,
+	...Object.values(STORAGE_KEYS.games).map((game) => game.debug)
+];
+
 export const achievementStorageKey = (id: string): AchievementStorageKey => {
 	return `achievement:${id}`;
 };
