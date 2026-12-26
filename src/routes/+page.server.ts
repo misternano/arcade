@@ -111,7 +111,7 @@ export const load: PageServerLoad = async ({ fetch, setHeaders }) => {
 	});
 	
 	const token = GITHUB_TOKEN;
-	const url = `https://api.github.com/repos/misternano/sveltekit/commits?sha=main&per_page=30`;
+	const url = `https://api.github.com/repos/misternano/arcade/commits?sha=main&per_page=30`;
 	
 	const res = await githubFetch(fetch, url, token);
 	

@@ -184,7 +184,7 @@
 			<div class="mb-4 flex flex-wrap items-baseline justify-between gap-3">
 				<h2 id="patch-heading" class="font-pixel-label text-[0.65rem] text-neon-lime">Patch notes</h2>
 				<a
-					href="https://github.com/misternano/sveltekit"
+					href="https://github.com/misternano/arcade"
 					target="_blank"
 					rel="noreferrer"
 					class="font-pixel-label text-[0.5rem] text-neon-yellow underline decoration-2 underline-offset-4 hover:text-phosphor"
@@ -233,7 +233,7 @@
 </main>
 
 <footer class="font-pixel-label pb-8 text-center text-[0.5rem] text-faint">
-	Nanos Arcade · built for quiet, focused play · © {new Date().getFullYear()}
+	Nanos Arcade · © {new Date().getFullYear()}
 </footer>
 
 <style>

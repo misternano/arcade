@@ -6,7 +6,7 @@
 	const faqs: Array<{ q: string; a: string }> = [
 		{
 			q: "Do you track me or use ads?",
-			a: "No ads, no analytics trackers, no accounts. The site is built for quiet, focused play."
+			a: "No ads, no analytics trackers, no accounts."
 		},
 		{
 			q: "What is Nanos Arcade?",
@@ -122,7 +122,7 @@
 			</div>
 		</div>
 		<p class="font-pixel-label mt-10 text-center text-[0.5rem] text-faint">
-			Nanos Arcade · built for quiet, focused play
+			Nanos Arcade · © {new Date().getFullYear()}
 		</p>
 	</section>
 </main>
