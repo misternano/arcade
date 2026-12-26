@@ -2,7 +2,7 @@
 	import { onDestroy, onMount } from "svelte"
 	import { flip as flipAnimate } from "svelte/animate"
 	import { fly } from "svelte/transition"
-	import { Cpu, Globe, RotateCcw, Zap } from "@lucide/svelte"
+	import { RotateCcw, RotateCw, Zap } from "@lucide/svelte"
 	import {
 		cpuChoice,
 		draw,
@@ -19,7 +19,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord, pointerWithin } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Token, CoinGate, DebugPanel, HowToPlay, PeerCursor, PlayingCard, RoomPanel } from "../components"
+	import { CoinGate, DebugPanel, GameFrame, OPPONENTS, PeerCursor, Players, PlayingCard, ResultCard, Toggle, VersusOptions } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { playerName } from "#lib/profile.ts"
@@ -148,7 +148,9 @@
 		if (online) return room.opponent?.name ?? "Waiting…"
 		return settings.cpus === 1 ? "CPU" : `CPU ${p}`
 	}
-	const tagOf = (p: number) => (online ? `${p + 1}P` : p === 0 ? "1P" : settings.cpus === 1 ? "CPU" : `CPU${p}`)
+	/** The name on a player's plate: your own, once you have set one. */
+	const cardName = (p: number) => (p === me && $playerName) || nameOf(p)
+	const tagOf = (p: number) => (online ? `${p + 1}P` : p === 0 ? "1P" : settings.cpus === 1 ? "CPU" : `CPU ${p}`)
 	const toneOf = (p: number) => TONES[p % TONES.length]!
 
 	// ---------- tokens ----------
@@ -327,6 +329,21 @@
 		return `${who} played ${card}`
 	}
 
+	/** You first, then everyone in the order play reaches them. */
+	const seats = $derived(
+		[me, ...others].map((p) => ({
+			id: p,
+			name: cardName(p),
+			tag: tagOf(p),
+			tone: toneOf(p),
+			active: !over && table?.turn === p && (!online || room.full),
+			out: over && table?.winner !== p,
+			score: table?.counts[p] ?? 0
+		}))
+	)
+
+	const TABLES = [{ value: 1, label: "1 CPU" }, { value: 2, label: "2 CPUs" }, { value: 3, label: "3 CPUs" }, OPPONENTS.online] as const
+
 	const status = $derived.by(() => {
 		if (online && !room.code) return "Create or join a room"
 		if (online && !room.full) return "Waiting for opponent…"
@@ -335,8 +352,8 @@
 		if (table.winner !== null) return table.winner === me ? "Out of cards — you win!" : `${nameOf(table.winner)} went out`
 		if (table.turn !== me) return cpuTurn ? `${nameOf(table.turn)} is thinking…` : `${nameOf(table.turn)}'s turn`
 		if (table.drawn) return myPlays.size ? `You drew ${cardLabel(table.drawn)} — play it or keep it` : `You drew ${cardLabel(table.drawn)}`
-		if (choosing) return "Pick the suit to follow"
-		return myPlays.size ? `Your turn — match ${SUIT_SYMBOL[table.suit]} or ${rankOf(table.top)}` : "No match — draw a card"
+		if (choosing) return "Name a suit"
+		return myPlays.size ? `Match ${SUIT_SYMBOL[table.suit]} or ${rankOf(table.top)}` : "No match — draw a card"
 	})
 
 	const result = $derived.by(() => {
@@ -400,129 +417,121 @@
 	</DebugPanel>
 {/if}
 
-<main class="min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
-	<header class="mb-8 text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {online && room.code ? `Room ${room.code}` : "Match & shed"}</p>
-		<h1 class="arc-title tone-lime mt-4 text-2xl min-[400px]:text-3xl sm:text-5xl">Crazy Eights</h1>
-	</header>
+<GameFrame game="crazyeights" kicker={online && room.code ? `Room ${room.code}` : "Match & shed"} flush moreRows={online ? 1 : 0}>
+	{#snippet top()}
+		<Players {seats} {status} />
+	{/snippet}
 
-	<p class="mx-auto mb-4 grid h-[2lh] max-w-xl place-items-center text-center text-2xl leading-tight text-phosphor" aria-live="polite">
-		<span class="line-clamp-2">&gt; {status}</span>
-	</p>
-
-	<div class="arc-panel tone-lime relative mx-auto w-full max-w-3xl p-3 sm:p-5">
-		<div bind:this={tableEl} class="relative flex flex-col gap-4 sm:gap-6" role="group" aria-label="Table" onpointermove={onTablePointer} onpointerleave={() => room.unaim()}>
-			<!-- Everyone else, in turn order. -->
-			<div class="flex flex-wrap items-start justify-center gap-3 sm:gap-6">
-				{#each others as p (p)}
-					{@const count = table?.counts[p] ?? 0}
-					{@const active = !over && table?.turn === p && (!online || room.full)}
-					{@const badge = effectBadge(p)}
-					<div class={`relative flex min-w-24 flex-col items-center gap-1.5 ${toneOf(p)} ${over && table?.winner !== p ? "opacity-60" : ""}`} data-seat={p}>
-						<span class="flex items-center gap-1.5">
-							<span class="font-pixel-label text-[0.5rem] text-(--tone)">{tagOf(p)}</span>
-							<span class="max-w-28 truncate text-xl leading-none text-phosphor">{nameOf(p)}</span>
-						</span>
-						<div class={`relative flex h-[4.25rem] items-center justify-center px-1 sm:h-20 ${active ? "turnGlow" : ""}`}>
-							{#each { length: Math.min(count, 8) }, i (i)}
-								<div class={i ? "-ml-9 sm:-ml-11" : ""}><PlayingCard card={null} size="sm" flip={false} /></div>
-							{/each}
-							{#if !count}
-								<div class="h-[4.25rem] w-12 border-2 border-dashed border-line sm:h-20 sm:w-14"></div>
-							{/if}
-							{#if badge && table}
-								{#key table.moves}
-									<span class="arc-chip animate-pop-in absolute -top-2 -right-2 z-10" data-effect>{badge}</span>
-								{/key}
-							{/if}
-						</div>
-						<span class="font-pixel text-[0.625rem] text-phosphor tabular-nums" data-count={count}>{count} card{count === 1 ? "" : "s"}</span>
-						<span class={`arc-chip ${active ? "animate-blink" : "opacity-0"}`} aria-hidden={!active}>▶ Turn</span>
-					</div>
-				{/each}
-			</div>
-
-			<!-- The deck and the pile. -->
-			<div class="flex items-center justify-center gap-5 sm:gap-8">
-				<div class="flex flex-col items-center gap-1.5">
-					<button
-						type="button"
-						class={`relative outline-none focus-visible:ring-2 focus-visible:ring-neon-yellow disabled:cursor-default ${myTurn && !table?.drawn ? "drawGlow" : ""}`}
-						onclick={drawCard}
-						disabled={!myTurn || Boolean(table?.drawn)}
-						aria-label={`Draw a card (${table?.deckCount ?? 0} left)`}
-						data-draw
-					>
-						{#if (table?.deckCount ?? 0) > 0}
-							<PlayingCard card={null} flip={false} />
+	<div bind:this={tableEl} class="table arc-felt" role="group" aria-label="Table" onpointermove={onTablePointer} onpointerleave={() => room.unaim()}>
+		<!-- Everyone else, in turn order. -->
+		<div class="flex items-start justify-center gap-4 sm:gap-10">
+			{#each others as p (p)}
+				{@const count = table?.counts[p] ?? 0}
+				{@const badge = effectBadge(p)}
+				<div class={`relative flex flex-col items-center gap-2 ${toneOf(p)}`} data-seat={p}>
+					<div class={`fan theirs ${!over && table?.turn === p ? "turnGlow" : ""}`} style={`--step:${[0.5, 0.35, 0.25][others.length - 1]}`}>
+						{#each { length: Math.min(count, 8) }, i (i)}
+							<div><PlayingCard card={null} /></div>
 						{:else}
-							<div class="h-20 w-14 border-2 border-dashed border-line sm:h-24 sm:w-17"></div>
-						{/if}
-					</button>
-					<span class="font-pixel text-[0.55rem] text-dim tabular-nums">Deck {table?.deckCount ?? 0}</span>
-				</div>
-
-				<div class="flex flex-col items-center gap-1.5">
-					<div class="relative">
-						{#if table}
-							{#key table.top + table.moves}
-								<div data-pile={table.top}><PlayingCard card={table.top} size="lg" /></div>
-							{/key}
-						{/if}
-						{#if table && rankOf(table.top) === "8"}
-							<!-- After an eight, the suit it named. -->
-							<span
-								class={`arc-chip animate-pop-in absolute -top-3 -right-4 z-10 text-2xl leading-none ${table.suit === "H" || table.suit === "D" ? "text-[#e0234e]" : ""}`}
-								title={`${SUIT_NAME[table.suit]} to follow`}
-								data-suit-called={table.suit}>{SUIT_SYMBOL[table.suit]}</span
-							>
-						{/if}
+							<div class="empty"></div>
+						{/each}
 					</div>
-					<span class="font-pixel text-[0.55rem] text-dim">
-						{#if table && players > 2}{table.direction === 1 ? "↻ clockwise" : "↺ reversed"}{:else}Pile{/if}
+					<span class="font-pixel-label text-[0.5rem] text-(--tone)">{tagOf(p)}</span>
+					{#if badge && table}
+						{#key table.moves}
+							<span class="arc-chip animate-pop-in absolute -top-1 -right-3 z-10 bg-ink" data-effect>{badge}</span>
+						{/key}
+					{/if}
+				</div>
+			{/each}
+		</div>
+
+		<!-- The deck and the pile. -->
+		<div class="grid grid-cols-[1fr_auto_auto_1fr] items-center gap-4 sm:gap-8">
+			<div class="justify-self-end">
+				{#if table && players > 2}
+					<!-- Which way round play is going. -->
+					<span class="block text-white/45" title={table.direction === 1 ? "Clockwise" : "Counter-clockwise"} data-direction={table.direction}>
+						{#if table.direction === 1}<RotateCw size={34} strokeWidth={2.5} />{:else}<RotateCcw size={34} strokeWidth={2.5} />{/if}
 					</span>
-				</div>
-			</div>
-
-			<p class="h-[1lh] truncate text-center text-xl leading-tight text-dim" data-last>{describe(table?.last ?? null)}</p>
-
-			<!-- Your hand. -->
-			<div class={`flex flex-col items-center gap-2 ${toneOf(me)}`}>
-				<div class="flex items-center gap-2">
-					<span class="font-pixel-label text-[0.5rem] text-(--tone)">{tagOf(me)}</span>
-					<span class="text-xl leading-none text-phosphor">{$playerName || "You"} · {table?.hand.length ?? 0} card{table?.hand.length === 1 ? "" : "s"}</span>
-					{#if myTurn}<span class="arc-chip animate-blink">▶ Turn</span>{/if}
-				</div>
-				<div class="flex min-h-24 flex-wrap justify-center gap-y-3 pt-3 pl-6 sm:min-h-28 sm:pl-8" role="group" aria-label="Your hand">
-					{#each table?.hand ?? [] as card (card)}
-						{@const ok = myPlays.has(card)}
-						<div class="-ml-6 sm:-ml-8" animate:flipAnimate={{ duration: 220 }} in:fly={{ y: -60, duration: 260 }}>
-							<button
-								type="button"
-								class={`block outline-none transition-transform focus-visible:-translate-y-3 ${ok ? "-translate-y-2 hover:-translate-y-4" : myTurn ? "brightness-[0.55]" : ""} ${table?.drawn === card ? "drawnCard" : ""}`}
-								onclick={() => playCard(card)}
-								disabled={!ok}
-								aria-label={`${cardLabel(card)}${ok ? ", playable" : ""}`}
-								data-hand-card={card}
-								data-playable={ok}
-							>
-								<PlayingCard {card} flip={false} class={ok ? "ring-4 ring-(--tone)" : ""} />
-							</button>
-						</div>
-					{/each}
-				</div>
-				{#if table?.drawn && myTurn}
-					<button type="button" class="arc-btn tone-cyan" onclick={keepCard} data-pass>Keep it · pass</button>
 				{/if}
 			</div>
 
-			{#if online && room.peerCursor && !over}
-				<PeerCursor x={room.peerCursor.x} y={room.peerCursor.y} name={room.peerCursor.name} tag={tagOf(1 - me)} tone={toneOf(1 - me)} />
-			{/if}
+			<div class="flex flex-col items-center gap-2">
+				<button
+					type="button"
+					class={`relative outline-none focus-visible:ring-2 focus-visible:ring-neon-yellow disabled:cursor-default ${myTurn && !table?.drawn ? "drawGlow" : ""}`}
+					onclick={drawCard}
+					disabled={!myTurn || Boolean(table?.drawn)}
+					aria-label={`Draw a card (${table?.deckCount ?? 0} left)`}
+					data-draw
+				>
+					{#if (table?.deckCount ?? 0) > 0}<PlayingCard card={null} />{:else}<div class="empty"></div>{/if}
+				</button>
+				<span class="font-pixel-label text-[0.5rem] text-white/60 tabular-nums">Deck {table?.deckCount ?? 0}</span>
+			</div>
+
+			<div class="pile relative">
+				{#if table}
+					{#key table.top + table.moves}
+						<div data-pile={table.top}><PlayingCard card={table.top} flip /></div>
+					{/key}
+				{:else}
+					<div class="empty"></div>
+				{/if}
+				{#if table && rankOf(table.top) === "8"}
+					<!-- After an eight, the suit it named. -->
+					<span
+						class={`arc-chip animate-pop-in absolute -top-3 -right-4 z-10 bg-ink text-2xl leading-none ${table.suit === "H" || table.suit === "D" ? "tone-red" : "tone-cyan"}`}
+						title={`${SUIT_NAME[table.suit]} to follow`}
+						data-suit-called={table.suit}>{SUIT_SYMBOL[table.suit]}</span
+					>
+				{/if}
+			</div>
+
+			<div class="justify-self-start">
+				{#if table?.drawn && myTurn}
+					<button type="button" class="arc-btn tone-cyan animate-pop-in px-2.5" onclick={keepCard} data-pass>Keep it</button>
+				{/if}
+			</div>
 		</div>
 
+		<div class="grid grid-cols-1 gap-3">
+			<p class="grid h-[2lh] place-items-center text-center text-xl leading-tight text-white/75 @min-[44rem]:h-[1lh]" data-last>
+				<span class="line-clamp-2 @min-[44rem]:line-clamp-1">{describe(table?.last ?? null)}</span>
+			</p>
+
+			<!-- Your hand. -->
+			<div class={`fan yours ${toneOf(me)}`} role="group" aria-label="Your hand">
+				{#each table?.hand ?? [] as card (card)}
+					{@const ok = myPlays.has(card)}
+					<div animate:flipAnimate={{ duration: 220 }} in:fly={{ y: -60, duration: 260 }}>
+						<button
+							type="button"
+							class={`block outline-none transition-transform focus-visible:-translate-y-3 ${ok ? "-translate-y-2 hover:-translate-y-4" : myTurn ? "brightness-[0.55]" : ""} ${table?.drawn === card ? "drawnCard" : ""}`}
+							onclick={() => playCard(card)}
+							disabled={!ok}
+							aria-label={`${cardLabel(card)}${ok ? ", playable" : ""}`}
+							data-hand-card={card}
+							data-playable={ok}
+						>
+							<PlayingCard {card} class={ok ? "ring-3 ring-(--tone)" : ""} />
+						</button>
+					</div>
+				{:else}
+					<div class="empty"></div>
+				{/each}
+			</div>
+		</div>
+
+		{#if online && room.peerCursor && !over}
+			<PeerCursor x={room.peerCursor.x} y={room.peerCursor.y} name={room.peerCursor.name} tag={tagOf(1 - me)} tone={toneOf(1 - me)} />
+		{/if}
+	</div>
+
+	{#snippet overlay()}
 		{#if choosing}
-			<div class="absolute inset-0 z-30 grid place-items-center p-4">
+			<div class="absolute inset-0 z-30 grid place-items-center p-3">
 				<button type="button" class="absolute inset-0 bg-ink/60" aria-label="Cancel" onclick={() => (choosing = null)}></button>
 				<div class="arc-panel tone-lime animate-pop-in relative p-5 text-center" role="dialog" aria-label="Name a suit">
 					<h2 class="arc-title text-lg text-(--tone)">Name a suit</h2>
@@ -537,102 +546,89 @@
 							>
 						{/each}
 					</div>
-					<p class="mt-3 text-lg leading-none text-dim">or press S, H, D, C</p>
 				</div>
 			</div>
 		{/if}
-
 		{#if settings.mode === "cpu"}
-			<CoinGate {slot} fee={stakes.fee} prize={`Go out first to win ${stakes.prize}`} tone="tone-lime" />
+			<CoinGate coin={slot} fee={stakes.fee} prize={`First out wins ${stakes.prize}`} tone="tone-lime" />
 		{/if}
-
 		{#if result}
-			<div class="result absolute inset-0 z-30 grid place-items-center p-4">
-				<div class="absolute inset-0 bg-ink/60"></div>
-				<div class={`arc-panel animate-pop-in relative w-full max-w-xs p-5 text-center ${result.tone}`}>
-					<h2 class="arc-title text-xl text-(--tone) sm:text-2xl">{result.title}</h2>
-					<p class="mt-3 text-2xl leading-tight text-dim">{result.line}</p>
-					{#if (settings.mode === "cpu" && slot.paid) || onlineBonus}
-						{@const got = settings.mode === "cpu" ? (slot.won ?? 0) : onlineBonus}
-						<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
-							<Token size={14} class="fill-current" /> {got ? `+${got} tokens` : `−${stakes.fee} tokens`}
-						</p>
-					{/if}
-					<button type="button" class="arc-btn tone-yellow mt-5" onclick={() => newGame(undefined, true)}>
-						Play Again{settings.mode === "cpu" && slot.paid ? ` · ${stakes.fee}` : ""}
-					</button>
-				</div>
-			</div>
+			<ResultCard {...result} coin={slot} fee={stakes.fee} bonus={onlineBonus} delay={700} onagain={() => newGame(undefined, true)} />
 		{/if}
-	</div>
+	{/snippet}
 
-	<section class="arc-panel tone-lime mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-4 sm:p-5" aria-label="Game options">
-		<!-- Shut while an online game is under way: forfeit it first (see the room panel). -->
-		<fieldset class="contents" disabled={inMatch}>
-			<div class="flex flex-wrap items-center justify-center gap-3">
-				<div class="flex flex-wrap justify-center gap-2" role="group" aria-label="Opponent">
-					<button
-						type="button"
-						class={`arc-btn ${!online ? "tone-lime" : "arc-btn-ghost tone-lime"}`}
-						aria-pressed={!online}
-						onclick={() => online && newGame({ mode: "cpu" })}
-					>
-						<Cpu size={14} strokeWidth={2.5} /> vs CPU
-					</button>
-					<button
-						type="button"
-						class={`arc-btn ${online ? "tone-lime" : "arc-btn-ghost tone-lime"}`}
-						aria-pressed={online}
-						onclick={() => !online && newGame({ mode: "online" })}
-					>
-						<Globe size={14} strokeWidth={2.5} /> Online
-					</button>
-				</div>
+	{#snippet controls()}
+		<VersusOptions
+			mode={online ? "online" : settings.cpus}
+			modes={TABLES}
+			onmode={(who) => newGame(who === "online" ? { mode: "online" } : { mode: "cpu", cpus: who })}
+			onnew={() => newGame()}
+			{room}
+			{inMatch}
+			oncreated={() => room.send({ type: "reset", actions: settings.actions })}
+		>
+			<Toggle label="Action cards" icon={Zap} on={settings.actions} ontoggle={() => newGame({ actions: !settings.actions })} title="2s, jacks and queens do more" class="grow" />
+		</VersusOptions>
+	{/snippet}
 
-				{#if !online}
-					<div class="flex gap-2" role="group" aria-label="How many CPUs">
-						{#each [1, 2, 3] as const as n (n)}
-							<button
-								type="button"
-								class={`arc-btn px-3 ${settings.cpus === n ? "tone-violet" : "arc-btn-ghost tone-violet"}`}
-								aria-pressed={settings.cpus === n}
-								onclick={() => settings.cpus !== n && newGame({ cpus: n })}
-							>
-								{n} CPU{n === 1 ? "" : "s"}
-							</button>
-						{/each}
-					</div>
-				{/if}
-
-				<button
-					type="button"
-					class={`arc-btn px-3 ${settings.actions ? "tone-orange" : "arc-btn-ghost tone-orange"}`}
-					aria-pressed={settings.actions}
-					onclick={() => newGame({ actions: !settings.actions })}
-					title="2s, jacks and queens do more"
-				>
-					<Zap size={14} strokeWidth={2.5} /> Action cards
-				</button>
-
-				<button type="button" class="arc-btn tone-cyan" onclick={() => newGame()} disabled={online && !room.code}>
-					<RotateCcw size={14} strokeWidth={2.5} /> New game
-				</button>
-			</div>
-		</fieldset>
-		{#if online}
-			<RoomPanel {room} {inMatch} onCreated={() => room.send({ type: "reset", actions: settings.actions })} />
+	{#snippet rules()}
+		<p>Match the suit or rank on the pile. 8s are wild: you pick the suit. First to go out wins.</p>
+		{#if settings.actions}
+			<p>2: next player draws two and misses a go · J: skip · Q: reverse</p>
 		{/if}
-		<HowToPlay>
-			<p>Match the suit or rank on the pile. 8s are wild: you pick the suit. First to go out wins.</p>
-			{#if settings.actions}
-				<p>2: next player draws two and misses a go · J: skip · Q: reverse</p>
-			{/if}
-			<p>Keys: D draws, K keeps a drawn card.</p>
-		</HowToPlay>
-	</section>
-</main>
+		<p>Keys: D draws, K keeps a drawn card, S/H/D/C name a suit after an 8.</p>
+	{/snippet}
+</GameFrame>
 
 <style>
+	.table {
+		--size: clamp(3.5rem, 0.16 * var(--board), 5.5rem);
+		--card: var(--size);
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: space-between;
+		gap: 0.75rem;
+		width: 100%;
+		min-height: calc(0.9 * var(--board));
+		padding: 0.875rem 0.75rem;
+	}
+
+	.pile {
+		--card: calc(1.2 * var(--size));
+	}
+
+	/* A hand of cards, each showing a slice of itself; they close up once they would run out of room. */
+	.fan {
+		display: flex;
+		justify-content: center;
+		max-width: 100%;
+	}
+
+	.fan > :global(*) {
+		flex: 0 1 calc(var(--step, 0.6) * var(--card));
+		min-width: 0;
+	}
+
+	.fan > :global(:last-child) {
+		flex: none;
+	}
+
+	.theirs {
+		--card: calc(0.62 * var(--size));
+	}
+
+	/* Room for a card to be lifted. */
+	.yours {
+		padding: 0.75rem 0.25rem 0;
+	}
+
+	.empty {
+		width: var(--card);
+		height: calc(1.4 * var(--card));
+		border: 2px dashed rgb(255 255 255 / 0.22);
+	}
+
 	/* The player to move: their cards glow. */
 	.turnGlow {
 		filter: drop-shadow(0 0 6px var(--tone));
@@ -666,23 +662,9 @@
 		}
 	}
 
-	.result {
-		animation: resultIn 0s linear 700ms both;
-	}
-
-	@keyframes resultIn {
-		from {
-			visibility: hidden;
-		}
-		to {
-			visibility: visible;
-		}
-	}
-
 	@media (prefers-reduced-motion: reduce) {
 		.drawGlow,
-		.drawnCard,
-		.result {
+		.drawnCard {
 			animation: none;
 		}
 	}

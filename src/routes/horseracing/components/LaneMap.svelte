@@ -18,7 +18,7 @@
 </script>
 
 <!-- The standings tell a screen reader the same thing. -->
-<div class="map border-2 border-t-0 border-black bg-ink py-1.5 sm:py-2" aria-hidden="true" data-lane-map>
+<div class="map border-t-2 border-line bg-ink py-1.5 sm:py-2" aria-hidden="true" data-lane-map>
 	<div class="font-pixel-label mb-1 flex justify-between text-[0.45rem] leading-none">
 		<span class="text-neon-cyan">Start</span>
 		<span class="text-neon-yellow">Finish</span>

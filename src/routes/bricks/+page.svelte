@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte"
-	import { Heart } from "@lucide/svelte"
+	import { Heart, Layers, Pause, Star, Trophy } from "@lucide/svelte"
 	import Scene3D from "#lib/three/Scene3D.svelte"
 	import { NEON } from "#lib/three/overlay.ts"
-	import { Token, CoinGate, DebugPanel, HowToPlay } from "../components"
+	import { CoinGate, DebugPanel, GameFrame, ResultCard, Stats, Toggle, Token } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
@@ -297,6 +297,12 @@
 		else slot.settle(earned(engine))
 	})
 
+	/** Seconds left of each power-up that wears off. */
+	const timers = $derived(
+		(["wide", "slow", "laser", "catch", "fire"] as const).flatMap((kind) => (hud[kind] ? [{ kind, left: `${hud[kind]}s` }] : [])) as { kind: PowerKind; left: string }[]
+	)
+	const active = $derived(hud.barrier ? [...timers, { kind: "barrier" as const, left: "" }] : timers)
+
 	const debugRows = $derived.by(() => {
 		void hud
 		return [
@@ -338,121 +344,72 @@
 	</DebugPanel>
 {/if}
 
-<main class="flex min-h-screen flex-col items-center px-3 pt-28 pb-16 sm:px-5 md:pt-14">
-	<header class="mb-4 text-center sm:mb-6">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan max-sm:hidden">&gt; Wall breaker</p>
-		<h1 class="arc-title tone-pink text-2xl min-[400px]:text-3xl sm:mt-4 sm:text-5xl">Brick Breaker</h1>
-	</header>
+<GameFrame game="bricks" kicker="Wall breaker">
+	{#snippet top()}
+		<Stats
+			stats={[
+				{ label: "Score", value: hud.score, icon: Star },
+				{ label: "Level", value: hud.level, icon: Layers },
+				{ label: "Lives", value: Math.max(0, hud.lives), tone: "tone-red", icon: Heart },
+				{ label: "Tokens", value: slot.practice ? "Free" : `+${hud.earned}`, tone: "tone-yellow", icon: Token },
+				{ label: "Best", value: hiScore, icon: Trophy, wide: true }
+			]}
+		/>
+	{/snippet}
 
-	<div class="flex flex-col items-center" style="width: max(260px, min(100%, 480px, calc((100svh - 19rem) * 0.75)))">
-		<!-- Score line -->
-		<div class="arc-panel tone-pink mb-2 grid w-full grid-cols-3 items-center gap-2 px-3 py-1.5 text-center sm:mb-3 sm:py-2">
-			<div class="text-left">
-				<p class="font-pixel-label text-[0.45rem] text-faint">Score</p>
-				<p class="text-2xl leading-none text-phosphor" data-score>{hud.score}</p>
+	<div
+		bind:this={board}
+		class="relative aspect-[3/4] w-[min(var(--screen-w),var(--screen-h)*0.75)] touch-none select-none"
+		onpointerdown={onPointerDown}
+		onpointermove={onPointerMove}
+		onpointerup={onPointerEnd}
+		onpointercancel={onPointerEnd}
+		role="application"
+		aria-label="Brick Breaker board"
+		data-board
+	>
+		<canvas bind:this={canvas} class="absolute inset-0 h-full w-full"></canvas>
+		{#if board}
+			<Scene3D load={loadScene} data={sceneData} anchor={board} class="absolute z-10" style="inset: -44px -20px 0 -12px;" onReady={(ok) => (solid = ok)} />
+		{/if}
+
+		{#if banner}
+			<div class="pointer-events-none absolute inset-x-0 top-[46%] z-20 text-center">
+				<p class="arc-title tone-yellow animate-pop-in text-2xl text-(--tone) sm:text-3xl" data-banner>{banner}</p>
 			</div>
-			<div>
-				<p class="font-pixel-label text-[0.45rem] text-faint">Level</p>
-				<p class="text-2xl leading-none text-neon-pink">{hud.level}</p>
-			</div>
-			<div class="text-right">
-				<p class="font-pixel-label text-[0.45rem] text-faint">Hi</p>
-				<p class="text-2xl leading-none text-neon-yellow">{hiScore}</p>
-			</div>
-		</div>
-
-		<div class="mb-2 flex w-full items-center justify-between gap-2 text-lg leading-none">
-			<span class="flex items-center gap-1" aria-label={`${hud.lives} balls left`} data-lives={hud.lives}>
-				{#each { length: Math.max(0, hud.lives) }, i (i)}
-					<Heart size={16} class="fill-neon-red text-neon-red" />
-				{/each}
-			</span>
-			<span class="flex items-center gap-2">
-				{#if hud.wide}<span class="text-neon-lime" title="Wide paddle">W {hud.wide}s</span>{/if}
-				{#if hud.slow}<span class="text-neon-violet" title="Slow-mo">S {hud.slow}s</span>{/if}
-				{#if hud.laser}<span class="text-neon-orange" title="Lasers">L {hud.laser}s</span>{/if}
-				{#if hud.catch}<span class="text-neon-cyan" title="Catch">C {hud.catch}s</span>{/if}
-				{#if hud.fire}<span class="text-neon-yellow" title="Fireball">F {hud.fire}s</span>{/if}
-				{#if hud.barrier}<span class="text-neon-blue" title="Barrier">B</span>{/if}
-				{#if slot.paid}
-					<span class="flex items-center gap-1 text-neon-yellow" data-earned><Token size={13} class="fill-current" />+{hud.earned}</span>
-				{:else if slot.practice}
-					<span class="text-faint">Free play</span>
-				{/if}
-			</span>
-		</div>
-
-		<!-- The board -->
-		<div class="arc-panel tone-pink w-full p-1.5">
-			<div
-				bind:this={board}
-				class="relative aspect-[3/4] w-full touch-none select-none"
-				onpointerdown={onPointerDown}
-				onpointermove={onPointerMove}
-				onpointerup={onPointerEnd}
-				onpointercancel={onPointerEnd}
-				role="application"
-				aria-label="Brick Breaker board"
-				data-board
-			>
-				<canvas bind:this={canvas} class="absolute inset-0 h-full w-full"></canvas>
-				{#if board}
-					<Scene3D load={loadScene} data={sceneData} anchor={board} class="absolute z-10" style="inset: -44px -20px 0 -12px;" onReady={(ok) => (solid = ok)} />
-				{/if}
-
-				{#if banner}
-					<div class="pointer-events-none absolute inset-x-0 top-[46%] z-20 text-center">
-						<p class="arc-title tone-yellow animate-pop-in text-2xl text-(--tone) sm:text-3xl" data-banner>{banner}</p>
-					</div>
-				{/if}
-				{#if (hud.status === "serve" || hud.holding) && !slot.waiting && !paused}
-					<p class="font-pixel-label pointer-events-none absolute inset-x-0 bottom-[3%] z-20 text-center text-[0.5rem] text-neon-cyan">
-						<span class="animate-blink">Tap or Space to launch</span>
-					</p>
-				{/if}
-
-				<CoinGate
-					{slot}
-					fee={STAKES.fee}
-					prize={`1 token per ${STAKES.bricksPerToken} bricks · +${STAKES.perLevel} a level`}
-					tone="tone-pink"
-				/>
-
-				{#if paused || hud.status === "over"}
-					<div class="absolute inset-0 z-20 grid place-items-center p-4">
-						<div class="absolute inset-0 bg-ink/70"></div>
-						<div class={`arc-panel animate-pop-in relative w-full max-w-xs p-6 text-center ${paused ? "tone-cyan" : "tone-red"}`} data-end>
-							<h2 class="arc-title text-2xl text-(--tone) sm:text-3xl">{paused ? "Paused" : "Game over"}</h2>
-							{#if !paused}
-								<p class="font-pixel-label mt-4 text-[0.55rem] text-neon-yellow">{newBest ? "New hi score!" : `Hi score ${hiScore}`}</p>
-								<p class="mt-2 text-lg leading-tight text-dim">{hud.broken} bricks · {hud.cleared} {hud.cleared === 1 ? "level" : "levels"}</p>
-								{#if slot.paid}
-									<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none text-neon-lime">
-										<Token size={14} class="fill-current" /> +{slot.won ?? 0} tokens
-									</p>
-								{:else}
-									<p class="mt-3 text-lg leading-none text-faint">Free play · no tokens</p>
-								{/if}
-							{/if}
-							<button type="button" onclick={paused ? togglePause : playAgain} class="arc-btn tone-yellow mt-5">
-								{paused ? "Resume" : slot.paid ? `Play Again · ${STAKES.fee}` : "Play Again"}
-							</button>
-						</div>
-					</div>
-				{/if}
-			</div>
-		</div>
-
-		<button type="button" onclick={togglePause} class={`${paused || slot.waiting || hud.status === "over" ? "invisible" : ""} arc-btn arc-btn-ghost tone-pink mt-5`}>
-			Pause
-		</button>
-		<HowToPlay class="mt-5">
-			<p>Break every brick; don't drop the ball. Drag, arrows or A/D to move. Space launches, P pauses.</p>
-			<p class="flex flex-wrap justify-center gap-x-3 gap-y-1" aria-label="Power-ups">
-				{#each Object.entries(POWERS) as [kind, power] (kind)}
-					<span><span class="font-pixel text-[0.55rem]" style={`color:${POWER_CSS[kind as PowerKind]}`}>{power.letter}</span> {power.name}</span>
-				{/each}
+		{/if}
+		{#if (hud.status === "serve" || hud.holding) && !slot.waiting && !paused}
+			<p class="font-pixel-label pointer-events-none absolute inset-x-0 bottom-[3%] z-20 text-center text-[0.5rem] text-neon-cyan">
+				<span class="animate-blink">Tap or Space to launch</span>
 			</p>
-		</HowToPlay>
+		{/if}
 	</div>
-</main>
+
+	{#snippet overlay()}
+		<CoinGate coin={slot} fee={STAKES.fee} prize={`1 token per ${STAKES.bricksPerToken} bricks`} tone="tone-pink" />
+		{#if paused}
+			<ResultCard title="Paused" tone="tone-cyan" delay={0} button="Resume" onagain={togglePause} />
+		{:else if hud.status === "over"}
+			<ResultCard title="Game over" tone="tone-red" line={newBest ? "New best!" : undefined} coin={slot} fee={STAKES.fee} delay={600} onagain={playAgain} />
+		{/if}
+	{/snippet}
+
+	{#snippet controls()}
+		<div class="flex h-10 items-center gap-2 sm:gap-3">
+			<Toggle label="Pause" icon={Pause} on={paused} ontoggle={togglePause} disabled={slot.waiting || hud.status === "over"} class="grow" />
+			{#each active as { kind, left } (kind)}
+				<span class="font-pixel flex h-full items-center border-2 border-current bg-panel-2 px-1.5 text-[0.5625rem] sm:px-2.5 tabular-nums" style={`color:${POWER_CSS[kind]}`} title={POWERS[kind].name} data-power={kind}>{POWERS[kind].letter} {left}</span>
+			{/each}
+		</div>
+	{/snippet}
+
+	{#snippet rules()}
+		<p>Break every brick; don't drop the ball. Clearing a level pays {STAKES.perLevel} tokens.</p>
+		<p>Drag, arrows or A/D to move. Space launches, P pauses.</p>
+		<p class="flex flex-wrap justify-center gap-x-3 gap-y-1" aria-label="Power-ups">
+			{#each Object.entries(POWERS) as [kind, power] (kind)}
+				<span><span class="font-pixel text-[0.55rem]" style={`color:${POWER_CSS[kind as PowerKind]}`}>{power.letter}</span> {power.name}</span>
+			{/each}
+		</p>
+	{/snippet}
+</GameFrame>

@@ -15,20 +15,20 @@
 	import { cpuMove, outlooks, type CpuLevel, type Outlook } from "./lib/cpu"
 	import { Icon } from "./components"
 	import { onDestroy, onMount, tick, untrack } from "svelte"
-	import { ArrowBigRight, Circle, Copy, Cpu, Crown, Flag, Globe, LoaderCircle, LogOut, RotateCcw, Users, X } from "@lucide/svelte"
+	import { Circle, X } from "@lucide/svelte"
 	import { browser } from "$app/env"
 	import { incrementAchievementProgress, unlockAchievement } from "#lib/achievements.ts"
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Token, CoinGate, DebugPanel, PeerCursor } from "../components"
+	import { Choice, CoinGate, DebugPanel, GameFrame, OPPONENTS, PeerCursor, Players, ResultCard, VersusOptions } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
+	import type { RoomControls } from "#lib/gameRoom.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { playerName } from "#lib/profile.ts"
 	import { earn } from "#lib/wallet.ts"
 	import Scene3D from "#lib/three/Scene3D.svelte"
 	import type { TicTacToeData } from "./lib/scene3d"
 
-	const WS_CONNECTING = 0
 	const WS_OPEN = 1
 
 	// ----------------------------
@@ -74,14 +74,12 @@
 	let boardEl = $state<HTMLElement | undefined>()
 	/** Debug mode (localStorage `tictactoe:debug` or `arcade:debug` = "1") marks how each open square plays out. */
 	const debug = debugFlag("tictactoe")
-	let statusEl = $state<HTMLElement | undefined>()
 
 	const focusNextAvailableTile = () => {
 		const nextTile = boardEl?.querySelector?.(
 			"button[aria-disabled='false'],button:not([aria-disabled])"
 		) as HTMLElement | null
-		if (nextTile) nextTile.focus()
-		else statusEl?.focus?.()
+		nextTile?.focus()
 	}
 
 	const isEmptyBoard = (b: Move[][]) => b.every((row) => row.every((cell) => cell === Move.Empty))
@@ -241,12 +239,7 @@
 	let players = $state<Player[]>([])
 	let ws = $state<WebSocket | null>(null)
 
-	let userName = $state("")
-	const rnd3 = () => String(Math.floor(100 + Math.random() * 900))
-	const newUserName = () => `User #${rnd3()}`
-
 	let roomCode = $state("")
-	let joinCode = $state("")
 	let youAre = $state<"X" | "O" | undefined>()
 	/** Your mark: your side vs the CPU, or the seat the room gave you online. */
 	const myMark = $derived<Side | undefined>(vsCpu ? settings.side : youAre)
@@ -366,7 +359,6 @@
 				roomCode = ev.room
 				youAre = ev.mark
 				youId = ev.id
-				if (ev.name) userName = ev.name
 				reconnectAttempt = 0
 				error = ""
 				return
@@ -478,10 +470,6 @@
 		}, delay)
 	}
 
-	const ensureUser = () => {
-		if (!userName) userName = newUserName()
-	}
-
 	const connectToRoom = async (code: string) => {
 		const c = normalizeRoomCode(code)
 		if (c.length !== ROOM_CODE_LENGTH) throw new Error("bad code")
@@ -496,38 +484,32 @@
 	}
 
 	const createRoom = async () => {
+		error = ""
 		try {
-			ensureUser()
-			error = ""
 			await connectToRoom(generateRoomCode())
+			return true
 		} catch {
 			error = "Could not connect to server"
+			return false
 		}
 	}
 
-	const joinRoom = async () => {
+	const joinRoom = async (input: string) => {
 		error = ""
-		ensureUser()
-		const code = normalizeRoomCode(joinCode)
-		joinCode = code
+		const code = normalizeRoomCode(input)
 		if (code.length !== ROOM_CODE_LENGTH) {
 			error = `Enter a ${ROOM_CODE_LENGTH}-character code`
-			return
+			return false
 		}
 		try {
 			await connectToRoom(code)
+			return true
 		} catch {
 			// The worker answers a full room with HTTP 409, which the browser only reports as a failed socket.
 			error = "Could not join — the room may be full or the server unreachable"
+			return false
 		}
 	}
-
-	const copyRoomCode = async () => {
-		try {
-			await navigator.clipboard.writeText(roomCode)
-		} catch {}
-	}
-
 
 	/**
 	 * A fresh board. Against the CPU, a finished game rolls straight into the next paid (or free) one, a
@@ -547,7 +529,6 @@
 		board = emptyBoard()
 		turn = Move.X
 		forfeitMark = null
-		forfeitAsk = false
 		resetRoundTracking()
 		error = ""
 	}
@@ -556,7 +537,6 @@
 		clearReconnect()
 		closeSocket()
 		roomCode = ""
-		joinCode = ""
 		error = ""
 		reconnectAttempt = 0
 		newRound()
@@ -624,7 +604,6 @@
 	}
 
 	const playAgain = () => (online ? sendReset() : newRound())
-	const cpuGateNote = $derived(`Win ${stakes.prize}` + (stakes.draw ? ` · draw pays ${stakes.draw}` : ""))
 
 	const sendMove = (r: number, c: number) => {
 		if (!roomCode) return
@@ -653,11 +632,6 @@
 		}
 	}
 
-	const onJoinInput = (e: Event) => {
-		joinCode = normalizeRoomCode((e.currentTarget as HTMLInputElement).value)
-	}
-
-
 	onDestroy(() => {
 		if (!browser) return
 
@@ -678,7 +652,6 @@
 	)
 	const winner = $derived(evaluation.winner ?? undefined)
 	const gameState: State = $derived(evaluation.state)
-	const cpuWon = $derived(vsCpu && gameState === State.Won && winner === cpuSide)
 
 	/** Perfect-play result of each open square for the player to move, while debugging. */
 	const debugOutlooks = $derived(debug.on && gameState === State.Playing ? outlooks(board, turn === Move.O ? Move.O : Move.X) : new Map<string, Outlook>())
@@ -695,17 +668,6 @@
 	const sceneData: TicTacToeData = $derived({ board, winning: gameState === State.Won ? winningKeys : [], over: gameState !== State.Playing })
 	const loadScene = () => import("./lib/scene3d").then((m) => m.createTicTacToeScene)
 
-	/** The result card waits a beat so the winning pieces can lift first. */
-	let resultShown = $state(false)
-	$effect(() => {
-		if (gameState === State.Playing) {
-			resultShown = false
-			return
-		}
-		const quick = !solid || window.matchMedia("(prefers-reduced-motion: reduce)").matches
-		const id = setTimeout(() => (resultShown = true), quick ? 0 : 900)
-		return () => clearTimeout(id)
-	})
 	const winningKeySet = $derived(new Set(winningKeys))
 	const winIndexByKey = $derived(new Map(winningKeys.map((k, i) => [k, i])))
 
@@ -728,17 +690,13 @@
 	const opponentPresent = $derived(players.length >= MAX_PLAYERS)
 	/** An online round both players are in and someone has moved in: its options stay shut until it ends. */
 	const inMatch = $derived(online && opponentPresent && gameState === State.Playing && !isEmptyBoard(board))
-	/** Forfeiting asks once more before giving the round away. */
-	let forfeitAsk = $state(false)
-	$effect(() => {
-		if (!inMatch) forfeitAsk = false
-	})
 	const sendForfeit = () => {
-		forfeitAsk = false
 		try {
 			sendJson({ type: "forfeit" })
+			return true
 		} catch {
 			error = "Could not forfeit"
+			return false
 		}
 	}
 
@@ -756,13 +714,73 @@
 		gameState === State.Playing &&
 		((turn === Move.X && youAre === "X") || (turn === Move.O && youAre === "O"))
 	))
-	let me = $derived($playerName || (youAre ? players.find((p) => p.mark === youAre)?.name ?? userName : userName))
-	let opponent = $derived(youAre ? players.find((p) => p.mark !== youAre)?.name : undefined)
-	const nameFor = (mark: "X" | "O") =>
-		mark === myMark && $playerName ? $playerName :
-		vsCpu ? (mark === settings.side ? "You" : `CPU · ${settings.level}`) :
-		local ? `Player ${mark === "X" ? 1 : 2}` :
-		players.find((p) => p.mark === mark)?.name ?? (roomCode ? (youAre === mark ? userName : "Waiting…") : `Player ${mark}`)
+	const opponent = $derived(players.find((p) => p.mark !== youAre))
+
+	/** This page's own room, as the shared controls know one. */
+	const room: RoomControls = {
+		get code() {
+			return roomCode
+		},
+		get opponent() {
+			return opponent ? { id: opponent.id ?? "", name: opponent.name, seat: opponent.mark } : null
+		},
+		get error() {
+			return error
+		},
+		get connecting() {
+			return ws !== null && !connected
+		},
+		create: createRoom,
+		join: joinRoom,
+		leave: leaveRoom,
+		forfeit: sendForfeit
+	}
+
+	// ----------------------------
+	// Words
+	// ----------------------------
+	/** The side on the left of the score bar: yours, once you have one. */
+	const near = $derived<Side>(myMark ?? "X")
+	const nameFor = (mark: Side) =>
+		local ? `Player ${mark === "X" ? 1 : 2}` : mark === near ? "You" : vsCpu ? "CPU" : (opponent?.name ?? "Waiting…")
+
+	const seats = $derived(
+		(near === "X" ? (["X", "O"] as const) : (["O", "X"] as const)).map((mark) => ({
+			id: mark,
+			name: (!local && mark === near && $playerName) || nameFor(mark),
+			tag: vsCpu ? (mark === cpuSide ? "CPU" : "1P") : mark === "X" ? "1P" : "2P",
+			tone: markTone(mark),
+			active: gameState === State.Playing && turn === mark && !(online && !opponentPresent),
+			out: gameState === State.Won && winner !== mark
+		}))
+	)
+
+	const status = $derived.by(() => {
+		if (online && !roomCode) return "Create or join a room"
+		if (online && !opponentPresent) return "Waiting for opponent…"
+		if (forfeitMark) return forfeitMark === youAre ? "You forfeited" : `${nameFor(forfeitMark)} forfeited`
+		if (gameState === State.Draw) return "It's a draw"
+		if (winner) return local ? `${nameFor(winner)} wins!` : winner === near ? "Three in a line — you win!" : `${nameFor(winner)} wins`
+		const next: Side = turn === Move.O ? "O" : "X"
+		if (local) return `${nameFor(next)} to play`
+		return next === near ? "Your move" : vsCpu ? "CPU is thinking…" : `${nameFor(next)}'s move`
+	})
+
+	const result = $derived.by(() => {
+		if (gameState === State.Playing) return null
+		if (!winner) return { title: "Draw", tone: "tone-violet", line: "Nobody blinks." }
+		const won = local || winner === near
+		return {
+			title: won && !local ? "You win" : `${nameFor(winner)} wins`,
+			tone: markTone(winner),
+			line: forfeitMark ? (forfeitMark === youAre ? "You forfeited." : `${nameFor(forfeitMark)} forfeited.`) : won ? "In your face!" : vsCpu ? "Beep boop. Again?" : "So close. Again?"
+		}
+	})
+
+	const SIDES = [
+		{ value: "X", label: "Play X" },
+		{ value: "O", label: "Play O" }
+	] as const
 </script>
 
 
@@ -783,297 +801,114 @@
 	</DebugPanel>
 {/if}
 
-<main class="@container min-h-screen px-5 pt-28 pb-16 md:pt-14">
-	<header class="mx-auto mb-10 max-w-5xl text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {roomCode ? `Room ${roomCode}` : vsCpu ? "vs CPU" : local ? "Local versus" : "Online versus"}</p>
-		<h1 class="arc-title tone-pink mt-4 text-3xl @xl:text-5xl">Tic-Tac-Toe</h1>
-	</header>
-
-	{#snippet playerCard(mark: "X" | "O")}
-		{@const isWinner = gameState === State.Won && winner === mark}
-		{@const isLoser = gameState === State.Won && winner !== mark}
-		{@const isTurn = gameState === State.Playing && turn === mark}
-		<div
-			class={`arc-panel relative flex flex-col items-center gap-2 p-3 text-center transition-opacity @versus:w-56 @versus:p-5 ${isTurn || isWinner ? markTone(mark) : ""} ${isLoser ? "opacity-50" : ""}`}
-		>
-			{#if isWinner}
-				<span class="absolute -top-5 text-neon-yellow arc-glow" aria-hidden="true"><Crown size={34} strokeWidth={2.5} class="fill-neon-yellow/30" /></span>
-			{/if}
-			<span class={`arc-glow ${mark === "X" ? "text-neon-pink" : "text-neon-cyan"}`}>
-				{#if mark === "X"}
-					<X class="size-12 @versus:size-32" strokeWidth={2.75} />
-				{:else}
-					<Circle class="size-12 @versus:size-32" strokeWidth={2.75} />
-				{/if}
-			</span>
-			<span class="w-full truncate text-xl leading-tight text-phosphor">{nameFor(mark)}</span>
-			<span class="flex flex-wrap items-center justify-center gap-1.5">
-				{#if myMark === mark}<span class="arc-chip tone-yellow">You</span>{:else if vsCpu}<span class="arc-chip tone-violet">CPU</span>{/if}
-				{#if isWinner}
-					<span class="arc-chip tone-yellow">Winner</span>
-				{:else if isLoser}
-					<span class="arc-chip tone-red">K.O.</span>
-				{:else if gameState === State.Draw}
-					<span class="arc-chip">Draw</span>
-				{:else if isTurn}
-					<span class="arc-chip animate-blink">▶ Turn</span>
-				{:else}
-					<span class="arc-chip opacity-0" aria-hidden="true">Wait</span>
-				{/if}
-			</span>
-		</div>
+<GameFrame game="tictactoe" kicker={roomCode ? `Room ${roomCode}` : "Noughts & crosses"} moreRows={1}>
+	{#snippet top()}
+		<Players {seats} {status}>
+			{#snippet emblem(seat)}
+				<span class="arc-glow text-(--tone)">
+					{#if seat.id === "X"}<X size={30} strokeWidth={3} />{:else}<Circle size={26} strokeWidth={3} />{/if}
+				</span>
+			{/snippet}
+		</Players>
 	{/snippet}
 
-	<div class="mx-auto grid max-w-xl grid-cols-2 items-center gap-5 @versus:max-w-5xl @versus:grid-cols-[1fr_auto_1fr] @versus:gap-10">
-		<div class="@versus:justify-self-end">{@render playerCard("X")}</div>
-
-		<div
-			class="arc-panel relative col-span-2 row-start-2 mx-auto grid w-fit grid-cols-3 grid-rows-3 gap-2 p-3 @versus:col-span-1 @versus:col-start-2 @versus:row-start-1"
-			bind:this={boardEl}
-			role="presentation"
-			onpointermove={onBoardPointerMove}
-			onpointerleave={onBoardPointerLeave}
-		>
-			{#each board as row, r}
-				{#each row as col, c}
-					<div
-						data-rc={`${r}:${c}`}
-						style={`--win-delay:${winDelayMs(r, c)}ms;`}
-						class={`tile relative grid size-24 place-items-center border-2 sm:size-28
-							${gameState === State.Won && isWinningCell(r, c)
-								? "win-tile border-neon-yellow bg-neon-yellow/15"
-								: gameState === State.Won
-									? "border-line bg-ink opacity-50"
-									: "border-line bg-ink shadow-[inset_3px_3px_0_0_rgb(0_0_0/0.6)]"}`}
-					>
-						{#if debugOutlooks.has(`${r}:${c}`)}
-							{@const o = debugOutlooks.get(`${r}:${c}`)!}
-							<span class={`font-pixel pointer-events-none absolute top-1 left-1.5 z-10 text-[0.55rem] ${outlookBadge[o]}`} data-outlook={o}>
-								{o === "win" ? "W" : o === "draw" ? "D" : "L"}
-							</span>
-						{/if}
-						{#if col !== Move.Empty && solid}
-							<span class="hidden">{col}</span>
-						{:else if col !== Move.Empty}
-							<Icon move={col} />
-						{:else if gameState === State.Playing}
-							{@const locked = local ? false : vsCpu ? turn !== settings.side : !roomCode || Boolean(youAre && !yourTurn)}
-							<button
-								type="button"
-								onclick={(e) => onTile(r, c, e)}
-								disabled={locked}
-								aria-disabled={locked}
-								class={`group grid h-full w-full place-items-center transition-colors
-									${locked ? "cursor-not-allowed" : `hover:bg-(--tone)/10 focus-visible:bg-(--tone)/10 ${markTone(turn === Move.X ? "X" : "O")}`}`}
-							>
-								{#if !locked}
-									<span class="text-(--tone) opacity-0 group-hover:opacity-35 group-focus-visible:opacity-35" aria-hidden="true">
-										{#if turn === Move.X}<X class="size-16 sm:size-20" strokeWidth={2.75} />{:else}<Circle class="size-14 sm:size-16" strokeWidth={2.75} />{/if}
-									</span>
-								{/if}
-								<span class="hidden">ROW {r + 1} :: COL {c + 1}</span>
-							</button>
-						{/if}
-					</div>
-				{/each}
-			{/each}
-
-			{#if boardEl}
-				<!-- The pieces in 3D; reaches above the board for their height. -->
-				<Scene3D load={loadScene} data={sceneData} anchor={boardEl} class="absolute z-20" style="inset: -60px -24px 0 0;" onReady={(ok) => (solid = ok)} />
-			{/if}
-
-			{#if showWinLine && !solid}
-				<svg class="winline" aria-hidden="true">
-					<line x1={winLine.x1} y1={winLine.y1} x2={winLine.x2} y2={winLine.y2} class="winline-stroke" />
-				</svg>
-			{/if}
-
-			{#if opponentCursor}
-				<PeerCursor x={opponentCursor.x} y={opponentCursor.y} name={opponentCursor.name} tag={opponentCursor.mark} tone={markTone(opponentCursor.mark)} />
-			{/if}
-
-			{#if vsCpu}
-				<CoinGate {slot} fee={stakes.fee} prize={cpuGateNote} tone="tone-pink" />
-			{/if}
-
-			{#if gameState !== State.Playing && resultShown}
-				<div class="absolute inset-0 z-50 grid place-items-center p-3">
-					<div class="absolute inset-0 bg-ink/70"></div>
-					<div class={`arc-panel animate-pop-in relative w-full p-5 text-center ${gameState === State.Won ? (winner === Move.X ? "tone-pink" : "tone-cyan") : "tone-violet"}`}>
-						<h2 class="arc-title text-xl text-(--tone) sm:text-2xl">
-							{gameState !== State.Won ? "Draw" : vsCpu ? (cpuWon ? "CPU wins" : "You win") : local && winner ? `${nameFor(winner)} wins` : `${winner} wins`}
-						</h2>
-						<p class="mt-2 text-2xl leading-none text-phosphor">
-							{forfeitMark ? (forfeitMark === youAre ? "You forfeited." : `${nameFor(forfeitMark)} forfeited.`) : gameState !== State.Won ? "Nobody blinks." : cpuWon ? "Beep boop. Again?" : "In your face!"}
-						</p>
-						{#if (vsCpu && slot.paid) || onlineBonus}
-							{@const got = vsCpu ? (slot.won ?? 0) : onlineBonus}
-							<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
-								<Token size={14} class="fill-current" /> {got ? `+${got} tokens` : `−${stakes.fee} tokens`}
-							</p>
-						{/if}
+	<div
+		class="relative grid aspect-square w-(--board) grid-cols-3 grid-rows-3 gap-2 p-1 sm:gap-3"
+		bind:this={boardEl}
+		role="presentation"
+		onpointermove={onBoardPointerMove}
+		onpointerleave={onBoardPointerLeave}
+	>
+		{#each board as row, r}
+			{#each row as col, c}
+				<div
+					data-rc={`${r}:${c}`}
+					style={`--win-delay:${winDelayMs(r, c)}ms;`}
+					class={`tile relative grid place-items-center border-2
+						${gameState === State.Won && isWinningCell(r, c)
+							? "win-tile border-neon-yellow bg-neon-yellow/15"
+							: gameState === State.Won
+								? "border-line bg-panel opacity-50"
+								: "border-line bg-panel shadow-[inset_3px_3px_0_0_rgb(0_0_0/0.45)]"}`}
+				>
+					{#if debugOutlooks.has(`${r}:${c}`)}
+						{@const o = debugOutlooks.get(`${r}:${c}`)!}
+						<span class={`font-pixel pointer-events-none absolute top-1 left-1.5 z-10 text-[0.55rem] ${outlookBadge[o]}`} data-outlook={o}>
+							{o === "win" ? "W" : o === "draw" ? "D" : "L"}
+						</span>
+					{/if}
+					{#if col !== Move.Empty && solid}
+						<span class="hidden">{col}</span>
+					{:else if col !== Move.Empty}
+						<Icon move={col} />
+					{:else if gameState === State.Playing}
+						{@const locked = local ? false : vsCpu ? turn !== settings.side : !roomCode || Boolean(youAre && !yourTurn)}
 						<button
 							type="button"
-							onclick={playAgain}
-							disabled={awaitingStateAfterReset}
-							class="arc-btn tone-yellow mt-5"
+							onclick={(e) => onTile(r, c, e)}
+							disabled={locked}
+							aria-disabled={locked}
+							aria-label={`Row ${r + 1}, column ${c + 1}`}
+							class={`group grid h-full w-full place-items-center transition-colors
+								${locked ? "cursor-not-allowed" : `hover:bg-(--tone)/10 focus-visible:bg-(--tone)/10 ${markTone(turn === Move.X ? "X" : "O")}`}`}
 						>
-							Play Again{vsCpu && slot.paid ? ` · ${stakes.fee}` : ""}
+							{#if !locked}
+								<span class="grid h-full w-full place-items-center text-(--tone) opacity-0 group-hover:opacity-35 group-focus-visible:opacity-35" aria-hidden="true">
+									{#if turn === Move.X}<X class="size-[70%]" strokeWidth={2.75} />{:else}<Circle class="size-[58%]" strokeWidth={2.75} />{/if}
+								</span>
+							{/if}
 						</button>
-					</div>
+					{/if}
 				</div>
-			{/if}
-		</div>
+			{/each}
+		{/each}
 
-		<div class="@versus:justify-self-start">{@render playerCard("O")}</div>
+		{#if boardEl}
+			<!-- The pieces in 3D; reaches above the board for their height. -->
+			<Scene3D load={loadScene} data={sceneData} anchor={boardEl} class="absolute z-20" style="inset: -60px -24px 0 0;" onReady={(ok) => (solid = ok)} />
+		{/if}
+
+		{#if showWinLine && !solid}
+			<svg class="winline" aria-hidden="true">
+				<line x1={winLine.x1} y1={winLine.y1} x2={winLine.x2} y2={winLine.y2} class="winline-stroke" />
+			</svg>
+		{/if}
+
+		{#if opponentCursor}
+			<PeerCursor x={opponentCursor.x} y={opponentCursor.y} name={opponentCursor.name} tag={opponentCursor.mark} tone={markTone(opponentCursor.mark)} />
+		{/if}
 	</div>
 
-	<section class="arc-panel tone-pink mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-5" aria-label="Game options">
-		<!-- Shut while an online round is under way: forfeit it first. -->
-		<fieldset class="contents" disabled={inMatch}>
-		<div class="flex flex-wrap justify-center gap-2" role="group" aria-label="Opponent">
-			<button
-				type="button"
-				class={`arc-btn ${vsCpu ? "tone-pink" : "arc-btn-ghost tone-pink"}`}
-				aria-pressed={vsCpu}
-				onclick={() => !vsCpu && updateSettings({ mode: "cpu" })}
-			>
-				<Cpu size={14} strokeWidth={2.5} /> vs CPU
-			</button>
-			<button
-				type="button"
-				class={`arc-btn ${local ? "tone-pink" : "arc-btn-ghost tone-pink"}`}
-				aria-pressed={local}
-				onclick={() => !local && updateSettings({ mode: "local" })}
-			>
-				<Users size={14} strokeWidth={2.5} /> 2 Players
-			</button>
-			<button
-				type="button"
-				class={`arc-btn ${online ? "tone-pink" : "arc-btn-ghost tone-pink"}`}
-				aria-pressed={online}
-				onclick={() => !online && updateSettings({ mode: "online" })}
-			>
-				<Globe size={14} strokeWidth={2.5} /> Online
-			</button>
-		</div>
-		</fieldset>
-
+	{#snippet overlay()}
 		{#if vsCpu}
-			<div class="flex flex-wrap items-center justify-center gap-3">
-				<div class="flex gap-2" role="group" aria-label="CPU level">
-					{#each ["easy", "hard"] as const as level (level)}
-						<button
-							type="button"
-							class={`arc-btn px-3 ${settings.level === level ? "tone-violet" : "arc-btn-ghost tone-violet"}`}
-							aria-pressed={settings.level === level}
-							onclick={() => settings.level !== level && updateSettings({ level })}
-						>
-							{level}
-						</button>
-					{/each}
-				</div>
-				<div class="flex gap-2" role="group" aria-label="Play as">
-					{#each ["X", "O"] as const as side (side)}
-						<button
-							type="button"
-							class={`arc-btn px-3 ${settings.side === side ? markTone(side) : `arc-btn-ghost ${markTone(side)}`}`}
-							aria-pressed={settings.side === side}
-							onclick={() => settings.side !== side && updateSettings({ side })}
-						>
-							Play {side}
-						</button>
-					{/each}
-				</div>
-				<button type="button" class="arc-btn tone-yellow" onclick={() => newRound()}>
-					<RotateCcw size={14} strokeWidth={2.5} /> New game
-				</button>
-			</div>
-		{:else if local}
-			<button type="button" class="arc-btn tone-yellow" onclick={() => newRound()}>
-				<RotateCcw size={14} strokeWidth={2.5} /> New game
-			</button>
-		{:else}
-			<p class="text-center text-xl leading-tight text-dim">
-				<span class="text-phosphor">{me}</span>
-				<span>{opponent ? `vs ${opponent}` : "Waiting for opponent…"}</span>
-			</p>
-			<div class="flex flex-col flex-wrap items-center justify-center gap-4 sm:flex-row">
-				<button
-					class={roomCode ? "arc-btn arc-btn-ghost" : "arc-btn"}
-					onclick={async (e) => {
-						e.preventDefault()
-						if (!roomCode) await createRoom()
-						else await copyRoomCode()
-					}}
-					disabled={!connected && ws?.readyState === WS_CONNECTING}
-					title={roomCode ? "Copy room code" : undefined}
-				>
-					{#if roomCode}
-						<span class="text-sm tracking-[0.3em]" data-room-code>{roomCode}</span>
-						<Copy size={14} strokeWidth={2.5} />
-					{:else}
-						{#if ws?.readyState === WS_CONNECTING}
-							<LoaderCircle size="14" class="animate-spin" />
-						{/if}
-						Create Room
-					{/if}
-				</button>
-				{#if !roomCode}
-					<span class="font-pixel-label text-[0.5rem] text-faint">— or —</span>
-					<div class="flex items-stretch gap-2">
-						<input
-							class="arc-input w-40 px-3 py-1.5 text-center tracking-[0.35em] uppercase"
-							placeholder="CODE"
-							aria-label="Room code"
-							value={joinCode}
-							oninput={onJoinInput}
-							maxlength="6"
-							autocomplete="off"
-							autocapitalize="characters"
-							spellcheck={false}
-						/>
-						<button
-							class="arc-btn px-3"
-							onclick={joinRoom}
-							disabled={joinCode.length !== 6}
-							aria-label="Join room"
-						>
-							<ArrowBigRight size={16} strokeWidth={2.5} />
-						</button>
-					</div>
-				{:else if !inMatch}
-					<button type="button" class="arc-btn arc-btn-ghost tone-red" onclick={leaveRoom}>
-						<LogOut size={14} strokeWidth={2.5} /> Leave
-					</button>
-				{:else if !forfeitAsk}
-					<button type="button" class="arc-btn arc-btn-ghost tone-red" onclick={() => (forfeitAsk = true)} data-forfeit>
-						<Flag size={14} strokeWidth={2.5} /> Forfeit
-					</button>
-				{/if}
-			</div>
-			{#if inMatch && forfeitAsk}
-				<div class="arc-panel tone-red animate-pop-in flex flex-col items-center gap-3 p-4 text-center" role="group" aria-label="Forfeit the match">
-					<p class="text-xl leading-tight text-phosphor">Give up this round? {opponent ?? "Your opponent"} wins.</p>
-					<div class="flex flex-wrap justify-center gap-2.5">
-						<button type="button" class="arc-btn tone-red" onclick={sendForfeit} data-forfeit-confirm>
-							<Flag size={14} strokeWidth={2.5} /> Forfeit
-						</button>
-						<button type="button" class="arc-btn arc-btn-ghost tone-violet" onclick={() => (forfeitAsk = false)}>Keep playing</button>
-					</div>
-				</div>
-			{:else if inMatch}
-				<p class="font-pixel-label text-center text-[0.5rem] leading-loose text-faint">Match in progress · forfeit to change the game or leave</p>
+			<CoinGate coin={slot} fee={stakes.fee} prize={`Win ${stakes.prize} · draw ${stakes.draw}`} tone="tone-pink" />
+		{/if}
+		{#if result}
+			<ResultCard {...result} coin={slot} fee={stakes.fee} bonus={onlineBonus} onagain={playAgain} disabled={awaitingStateAfterReset} />
+		{/if}
+	{/snippet}
+
+	{#snippet controls()}
+		<VersusOptions
+			mode={settings.mode}
+			modes={Object.values(OPPONENTS)}
+			onmode={(mode) => updateSettings({ mode })}
+			level={settings.level}
+			onlevel={(level) => updateSettings({ level })}
+			onnew={playAgain}
+			{room}
+			{inMatch}
+		>
+			{#if vsCpu}
+				<Choice label="Play as" options={SIDES} value={settings.side} onpick={(side) => updateSettings({ side })} class="grow sm:basis-1/3" />
 			{/if}
+		</VersusOptions>
+	{/snippet}
 
-		{/if}
-
-		{#if error}
-			<p class="text-center text-xl leading-tight text-neon-red" role="alert" tabindex="-1" bind:this={statusEl}>&gt; {error}</p>
-		{/if}
-	</section>
-</main>
+	{#snippet rules()}
+		<p>Take turns to mark a square. Three in a line wins: across, down or diagonal.</p>
+	{/snippet}
+</GameFrame>
 
 <style>
 	.winline {

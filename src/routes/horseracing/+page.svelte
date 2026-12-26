@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte"
-	import { Flag, FastForward, Plus, Trash2 } from "@lucide/svelte"
+	import { FastForward, Flag, Trash2 } from "@lucide/svelte"
 	import LaneMap from "./components/LaneMap.svelte"
 	import RaceCanvas from "./components/RaceCanvas.svelte"
 	import { createFlatRace } from "./lib/flatRace"
 	import { DISTANCE, betReturn, form, formatOdds, newCard, run, type Bet, type BetKind, type Card, type Trace } from "./lib/race"
 	import type { RaceView } from "./lib/raceScene"
-	import { Token, DebugPanel, HowToPlay } from "../components"
+	import { DebugPanel, GameFrame, StakePicker, Stats, Token } from "../components"
 	import { tokens, earn, spend, topUpIfLow } from "#lib/wallet.ts"
 	import { unlockAchievement } from "#lib/achievements.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
@@ -27,7 +27,6 @@
 	let betId = 0
 	let pick = $state<{ horse: number; kind: BetKind } | null>(null)
 	let amount = $state(10)
-	let error = $state("")
 
 	/** Live order while the race runs (horse ids, leader first) and the race clock. */
 	let standings = $state<number[]>([])
@@ -43,6 +42,7 @@
 	let track = $state<HTMLElement>()
 
 	const staked = $derived(bets.reduce((sum, b) => sum + b.amount, 0))
+	const count = (tokens: number) => tokens.toLocaleString("en-US")
 	const photo = $derived(trace ? trace.times[trace.order[1]!]! - trace.times[trace.order[0]!]! < 0.05 : false)
 
 	const dealCard = () => {
@@ -57,7 +57,6 @@
 		returned = 0
 		bets = []
 		pick = null
-		error = ""
 		phase = "betting"
 		view.setField(next.horses)
 	}
@@ -79,23 +78,15 @@
 	const choose = (horse: number, kind: BetKind) => {
 		if (phase !== "betting") return
 		pick = { horse, kind }
-		error = ""
 	}
 
 	const addBet = () => {
 		if (!card || !pick || phase !== "betting") return
 		const stake = Math.floor(amount)
-		if (!(stake >= 1)) {
-			error = "Stake at least 1 token"
-			return
-		}
-		if (!spend(stake, "Horse Racing bet")) {
-			error = "Not enough tokens"
-			return
-		}
+		if (!(stake >= 1) || !spend(stake, "Horse Racing bet")) return
 		const odds = card.odds[pick.horse]!
-		bets = [...bets, { id: ++betId, horse: pick.horse, kind: pick.kind, amount: stake, odds: pick.kind === "win" ? odds.win : odds.place }]
-		error = ""
+		bets = [...bets, { id: ++betId, horse: pick.horse, kind: pick.kind, amount: stake, odds: odds[pick.kind] }]
+		amount = Math.min(amount, $tokens)
 	}
 
 	const removeBet = (id: number) => {
@@ -165,15 +156,21 @@
 		else if (phase === "racing") settle()
 	})
 
-	const quick = (n: number | "half" | "max") => {
-		const have = $tokens
-		amount = Math.max(1, n === "max" ? have : n === "half" ? Math.floor(have / 2) : n)
-	}
-
 	const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`
-	const stars = (n: number) => "★".repeat(n) + "☆".repeat(5 - n)
 	const nameOf = (id: number) => card?.horses[id]?.name ?? "?"
-	const ordinal = (i: number) => ["1st", "2nd", "3rd", "4th", "5th", "6th"][i] ?? `${i + 1}th`
+
+	const status = $derived.by(() => {
+		if (phase === "racing") return "They're off!"
+		if (phase === "results" && trace) return `${nameOf(trace.order[0]!)} wins`
+		return pick ? `${nameOf(pick.horse)} to ${pick.kind}` : "Pick a horse"
+	})
+
+	/** What a horse's form is shown by. */
+	const FORM = [
+		{ key: "speed", short: "SPD", tone: "tone-cyan" },
+		{ key: "stamina", short: "STA", tone: "tone-lime" },
+		{ key: "finish", short: "FIN", tone: "tone-pink" }
+	] as const
 
 	/** Debug mode (localStorage `horseracing:debug` or `arcade:debug` = "1") shows how the race will finish. */
 	const debug = debugFlag("horseracing")
@@ -195,16 +192,26 @@
 	<DebugPanel status={`phase: ${phase}`} rows={debugRows} />
 {/if}
 
-<main class="min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
-	<header class="mb-8 text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Night meeting</p>
-		<h1 class="arc-title tone-yellow mt-4 text-2xl min-[400px]:text-3xl sm:text-5xl">Horse Racing</h1>
-	</header>
+{#snippet silk(id: number, size: string)}
+	<span class={`font-pixel grid shrink-0 place-items-center border-black text-ink ${size}`} style={`background:${hex(card!.horses[id]!.silk)}`}>{id + 1}</span>
+{/snippet}
 
-	<div class="mx-auto flex w-full max-w-4xl flex-col gap-5">
-		<!-- The track -->
-		<div bind:this={track} class="arc-panel tone-yellow relative scroll-mt-24 p-2 sm:p-3">
-			<div class="relative aspect-[16/9] w-full overflow-hidden border-2 border-black bg-ink max-sm:aspect-[4/3]">
+<GameFrame game="horseracing" kicker="Night meeting" wide flush>
+	{#snippet top()}
+		<Stats
+			stats={[
+				{ label: "Race", value: raceNo, icon: Flag },
+				phase === "results" && bets.length
+					? { label: "Won", value: count(returned), tone: returned ? "tone-lime" : "tone-red", icon: Token }
+					: { label: "Staked", value: count(staked), icon: Token }
+			]}
+			{status}
+		/>
+	{/snippet}
+
+	<div class="meeting">
+		<div bind:this={track} class="scroll-mt-24">
+			<div class="track relative overflow-hidden">
 				{#if mounted}
 					<RaceCanvas class="absolute inset-0" onReady={onViewReady} />
 				{/if}
@@ -212,170 +219,172 @@
 					<div class="absolute inset-0 grid place-items-center p-4 text-center text-xl text-dim">The 3D track needs WebGL. Follow the race below.</div>
 				{/if}
 
-				<div class="pointer-events-none absolute top-2 left-2 flex flex-col gap-1">
-					<span class="arc-chip tone-yellow">Race {raceNo}</span>
-					{#if phase !== "betting" && card}
-						<ol class="mt-1 flex flex-col gap-0.5 max-sm:items-start" aria-label="Standings">
-							{#each standings.slice(0, phase === "results" ? 6 : 3) as id, i (id)}
-								<li class="flex items-center gap-1.5 border-2 border-black bg-ink/85 px-1.5 py-0.5 text-base leading-none text-phosphor" data-standing={i}>
-									<span class="font-pixel text-[0.5rem] text-neon-yellow">{i + 1}</span>
-									<span class="font-pixel grid size-4 place-items-center border border-black text-[0.5rem] text-ink" style={`background:${hex(card.horses[id]!.silk)}`}>{id + 1}</span>
-									<span class="max-sm:sr-only">{nameOf(id)}</span>
-								</li>
-							{/each}
-						</ol>
-					{/if}
-				</div>
+				{#if phase !== "betting" && card}
+					<ol class="pointer-events-none absolute top-2 left-2 flex flex-col gap-0.5 max-sm:items-start" aria-label="Standings">
+						{#each standings.slice(0, phase === "results" ? 6 : 3) as id, i (id)}
+							<li class="flex items-center gap-1.5 border-2 border-black bg-ink/85 px-1.5 py-0.5 text-base leading-none text-phosphor" data-standing={i}>
+								<span class="font-pixel text-[0.5rem] text-neon-yellow">{i + 1}</span>
+								{@render silk(id, "size-4 border text-[0.5rem]")}
+								<span class="max-sm:sr-only">{nameOf(id)}</span>
+							</li>
+						{/each}
+					</ol>
+				{/if}
 
 				{#if phase === "racing"}
-					<span class="pointer-events-none absolute top-2 right-2 arc-chip tone-cyan tabular-nums">{clock.toFixed(1)}s</span>
-					<button type="button" class="arc-btn arc-btn-ghost tone-yellow absolute right-2 bottom-2 px-3 py-1.5" onclick={() => running?.skip()}>
-						<FastForward size={14} strokeWidth={2.5} /> Skip
-					</button>
+					<span class="arc-chip tone-cyan pointer-events-none absolute top-2 right-2 tabular-nums">{clock.toFixed(1)}s</span>
 				{/if}
 
 				{#if phase === "results" && trace}
-					<div class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-1 bg-gradient-to-t from-ink/95 to-transparent p-3 pt-10 text-center">
+					<div class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-1.5 bg-gradient-to-t from-ink/95 to-transparent p-3 pt-10 text-center">
 						{#if photo}<span class="arc-chip tone-pink animate-blink">Photo finish</span>{/if}
 						<p class="arc-title text-lg text-neon-yellow sm:text-2xl" data-winner>{nameOf(trace.order[0]!)} wins</p>
+						{#if bets.length}
+							<p class={`flex items-center gap-1.5 text-xl leading-none ${returned ? "text-neon-lime" : "text-neon-red"}`} data-returned={returned}>
+								<Token size={14} class="fill-current" />
+								{returned ? `+${count(returned)}` : `−${count(staked)}`} tokens
+							</p>
+						{/if}
 					</div>
 				{/if}
 			</div>
 			{#if card}<LaneMap horses={card.horses} {spots} {home} />{/if}
 		</div>
 
-		<div class="grid gap-5 lg:grid-cols-[1fr_20rem]">
-			<!-- The race card -->
-			<section class="arc-panel tone-yellow p-3 sm:p-4" aria-label="Race card">
-				<p class="font-pixel-label mb-3 text-[0.55rem] text-(--tone)">Race card</p>
-				{#if card}
-					<ul class="flex flex-col gap-2">
-						{#each card.horses as horse, i (horse.id)}
-							{@const f = form(horse)}
-							{@const o = card.odds[i]!}
-							{@const place = phase === "results" && trace ? trace.order.indexOf(horse.id) : -1}
-							<li class={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-2 p-2 ${place === 0 ? "border-neon-yellow bg-neon-yellow/10" : "border-line"}`} data-horse={horse.id}>
-								<span class="font-pixel grid size-7 shrink-0 place-items-center border-2 border-black text-[0.6rem] text-ink" style={`background:${hex(horse.silk)}`}>{i + 1}</span>
-								<div class="min-w-0 flex-1">
-									<p class="truncate text-xl leading-tight text-phosphor">
-										{horse.name}
-										{#if place >= 0}<span class={`ml-1 text-base ${place < 3 ? "text-neon-lime" : "text-faint"}`}>{ordinal(place)}</span>{/if}
-									</p>
-									<p class="font-pixel flex flex-wrap gap-x-2 text-[0.45rem] leading-relaxed text-dim">
-										<span>SPD <span class="text-neon-cyan">{stars(f.speed)}</span></span>
-										<span>STA <span class="text-neon-lime">{stars(f.stamina)}</span></span>
-										<span>FIN <span class="text-neon-pink">{stars(f.finish)}</span></span>
-									</p>
-								</div>
-								<div class="flex gap-1.5">
-									{#each [["win", o.win], ["place", o.place]] as const as [kind, odds] (kind)}
-										{@const chosen = pick?.horse === horse.id && pick.kind === kind}
-										<button
-											type="button"
-											class={`arc-btn min-w-[4.6rem] flex-col gap-0 px-2 py-1 ${chosen ? "tone-yellow" : "arc-btn-ghost tone-yellow"}`}
-											disabled={phase !== "betting"}
-											aria-pressed={chosen}
-											onclick={() => choose(horse.id, kind)}
-											data-odds={`${horse.id}-${kind}`}
-										>
-											<span class="text-[0.45rem] opacity-80">{kind}</span>
-											<span class="tabular-nums">{formatOdds(odds)}</span>
-										</button>
+		<section class="side" aria-label="Race card">
+			{#if card}
+				<div class="runner font-pixel text-center text-[0.5rem] text-dim" aria-hidden="true">
+					<span></span>
+					<span class="flex gap-2.5">
+						{#each FORM as { short, tone } (short)}<span class={`w-9 text-left text-(--tone) ${tone}`}>{short}</span>{/each}
+					</span>
+					<span>WIN</span>
+					<span>PLACE</span>
+				</div>
+				<ul class="flex shrink-0 grow flex-col">
+					{#each card.horses as horse, i (horse.id)}
+						{@const f = form(horse)}
+						<li class={`runner min-h-12 grow border-t-2 border-line/60 ${phase === "results" && trace?.order[0] === horse.id ? "bg-neon-yellow/15" : ""}`} data-horse={horse.id}>
+							{@render silk(horse.id, "size-7 border-2 text-[0.6rem]")}
+							<div class="min-w-0">
+								<p class="truncate text-lg leading-tight text-phosphor @min-[24rem]:text-xl">{horse.name}</p>
+								<div class="flex gap-2.5">
+									{#each FORM as { key, tone } (key)}
+										<span class={`flex w-9 gap-0.5 ${tone}`} role="img" aria-label={`${key} ${f[key]} of 5`}>
+											{#each { length: 5 }, k (k)}<span class={`h-1.5 grow ${k < f[key] ? "bg-(--tone)" : "bg-line/70"}`}></span>{/each}
+										</span>
 									{/each}
 								</div>
-							</li>
-						{/each}
-					</ul>
-				{:else}
-					<p class="text-xl text-dim">Drawing the card…</p>
-				{/if}
-			</section>
-
-			<!-- The bet slip -->
-			<section class="arc-panel tone-yellow flex flex-col gap-3 p-3 sm:p-4" aria-label="Bet slip">
-				<p class="font-pixel-label text-[0.55rem] text-(--tone)">Bet slip</p>
-
-				{#if phase === "betting"}
-					<p class="min-h-6 text-xl leading-tight text-phosphor">
-						{#if pick && card}
-							{nameOf(pick.horse)} to {pick.kind === "win" ? "win" : "place"}
-							<span class="text-neon-yellow">{formatOdds(pick.kind === "win" ? card.odds[pick.horse]!.win : card.odds[pick.horse]!.place)}</span>
-						{:else}
-							<span class="text-dim">Pick odds on the card</span>
-						{/if}
-					</p>
-					<div class="flex items-center gap-2">
-						<div class="relative min-w-0 flex-1">
-							<input
-								type="number"
-								inputmode="numeric"
-								min="1"
-								bind:value={amount}
-								class="arc-input tone-yellow w-full px-3 py-1 pr-8 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-								aria-label="Stake"
-							/>
-							<Token size={16} class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 fill-neon-yellow" />
-						</div>
-						<button type="button" class="arc-btn tone-yellow px-3" onclick={addBet} disabled={!pick}>
-							<Plus size={14} strokeWidth={3} /> Bet
-						</button>
-					</div>
-					<div class="grid grid-cols-5 gap-1.5">
-						{#each [10, 25, 100] as n (n)}
-							<button type="button" class="arc-btn arc-btn-ghost tone-violet px-0 py-1.5" onclick={() => quick(n)}>{n}</button>
-						{/each}
-						<button type="button" class="arc-btn arc-btn-ghost tone-violet px-0 py-1.5" onclick={() => quick("half")}>½</button>
-						<button type="button" class="arc-btn arc-btn-ghost tone-violet px-0 py-1.5" onclick={() => quick("max")}>Max</button>
-					</div>
-					{#if error}<p class="text-lg leading-tight text-neon-red">{error}</p>{/if}
-				{/if}
-
+							</div>
+							{#each ["win", "place"] as const as kind (kind)}
+								{@const chosen = pick?.horse === horse.id && pick.kind === kind}
+								<button
+									type="button"
+									class={`font-pixel h-8 border-2 text-[0.625rem] tabular-nums transition-colors
+										${chosen ? "border-neon-yellow bg-neon-yellow text-ink" : "border-line bg-panel-2 text-neon-yellow enabled:hover:border-neon-yellow"}`}
+									disabled={phase !== "betting"}
+									aria-pressed={chosen}
+									aria-label={`${horse.name} to ${kind}, ${formatOdds(card.odds[i]![kind])}`}
+									onclick={() => choose(horse.id, kind)}
+									data-odds={`${horse.id}-${kind}`}>{formatOdds(card.odds[i]![kind])}</button
+								>
+							{/each}
+						</li>
+					{/each}
+				</ul>
 				{#if bets.length}
-					<ul class="flex flex-col gap-1.5 border-t-2 border-line pt-3" aria-label="Your bets">
+					<ul class="flex min-h-0 flex-col gap-1.5 overflow-y-auto border-t-2 border-line p-2.5" aria-label="Your bets">
 						{#each bets as bet (bet.id)}
 							{@const back = phase === "results" && trace ? betReturn(bet, trace.order) : null}
-							<li class="flex items-center gap-2 text-lg leading-tight" data-bet>
-								<span class="size-2.5 shrink-0 border border-black" style={`background:${card ? hex(card.horses[bet.horse]!.silk) : "#fff"}`}></span>
-								<span class="min-w-0 flex-1 truncate text-phosphor">{nameOf(bet.horse)} · {bet.kind} {formatOdds(bet.odds)}</span>
-								<span class="tabular-nums text-dim">{bet.amount}</span>
+							<li class="flex items-center gap-1.5 text-lg leading-tight" data-bet>
+								{@render silk(bet.horse, "size-4 border text-[0.5rem]")}
+								<span class="truncate text-phosphor">{nameOf(bet.horse)}</span>
+								<span class="mr-auto text-base whitespace-nowrap text-dim">{bet.kind} {formatOdds(bet.odds)}</span>
 								{#if back !== null}
-									<span class={`font-pixel text-[0.5rem] tabular-nums ${back ? "text-neon-lime" : "text-neon-red"}`}>{back ? `+${back}` : "lost"}</span>
-								{:else if phase === "betting"}
-									<button type="button" class="grid size-6 place-items-center text-dim hover:text-neon-red" aria-label="Remove bet" onclick={() => removeBet(bet.id)}>
-										<Trash2 size={13} strokeWidth={2.5} />
-									</button>
+									<span class={`tabular-nums ${back ? "text-neon-lime" : "text-neon-red"}`}>{back ? `+${count(back)}` : `−${count(bet.amount)}`}</span>
+								{:else}
+									<span class="text-neon-yellow tabular-nums">{count(bet.amount)}</span>
+									{#if phase === "betting"}
+										<button type="button" class="grid size-6 place-items-center text-dim hover:text-neon-red" aria-label="Remove bet" onclick={() => removeBet(bet.id)}>
+											<Trash2 size={13} strokeWidth={2.5} />
+										</button>
+									{/if}
 								{/if}
 							</li>
 						{/each}
 					</ul>
-					<p class="flex items-center justify-between text-lg leading-none text-dim">
-						<span>Staked</span><span class="flex items-center gap-1 tabular-nums text-phosphor"><Token size={12} class="fill-neon-yellow" />{staked}</span>
-					</p>
 				{/if}
-
-				{#if phase === "betting"}
-					<button type="button" class="arc-btn tone-lime mt-auto" onclick={startRace} disabled={!card}>
-						<Flag size={14} strokeWidth={2.5} /> {bets.length ? "They're off!" : "Watch the race"}
-					</button>
-				{:else if phase === "racing"}
-					<p class="mt-auto text-center text-xl text-neon-cyan">And they're off…</p>
-				{:else}
-					<div class="mt-auto flex flex-col gap-2 border-t-2 border-line pt-3">
-						{#if bets.length}
-							<p class={`flex items-center justify-center gap-1.5 text-2xl leading-none ${returned ? "text-neon-lime" : "text-neon-red"}`} data-returned={returned}>
-								<Token size={16} class="fill-current" />
-								{returned ? `+${returned} back` : "No luck this time"}
-							</p>
-						{/if}
-						<button type="button" class="arc-btn tone-yellow" onclick={nextRace}>Next race</button>
-					</div>
-				{/if}
-			</section>
-		</div>
-
-		<HowToPlay>
-			<p>Bet on a horse to win (1st) or place (top 3). A bet that lands pays your stake times the odds.</p>
-			<p>SPD: speed · STA: stamina · FIN: finishing kick</p>
-		</HowToPlay>
+			{/if}
+		</section>
 	</div>
-</main>
+
+	{#snippet controls()}
+		{#if phase === "betting"}
+			<StakePicker bind:amount max={$tokens}>
+				<button type="button" class="arc-btn h-10 grow px-2.5 py-0 sm:px-4" onclick={addBet} disabled={!pick || !(amount >= 1)}>Bet</button>
+				<button type="button" class="arc-btn tone-lime h-10 grow px-2.5 py-0 sm:px-4" onclick={startRace} disabled={!card}><Flag size={13} strokeWidth={2.5} class="max-[400px]:hidden" /> Start race</button>
+			</StakePicker>
+		{:else if phase === "racing"}
+			<button type="button" class="arc-btn arc-btn-ghost h-10 py-0" onclick={() => running?.skip()}><FastForward size={13} strokeWidth={2.5} /> Skip</button>
+		{:else}
+			<button type="button" class="arc-btn tone-yellow h-10 py-0" onclick={nextRace}>Next race</button>
+		{/if}
+	{/snippet}
+
+	{#snippet rules()}
+		<p>Bet on a horse to win (1st) or place (top 3). A bet that lands pays your stake times the odds.</p>
+		<p>SPD: speed · STA: stamina · FIN: finishing kick</p>
+	{/snippet}
+</GameFrame>
+
+<style>
+	.meeting {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		width: 100%;
+	}
+
+	.track {
+		aspect-ratio: 4 / 3;
+	}
+
+	.side {
+		display: flex;
+		flex-direction: column;
+		border-top: 2px solid var(--color-line);
+	}
+
+	/* One horse of the card, and the headings over them. */
+	.runner {
+		display: grid;
+		grid-template-columns: 1.75rem minmax(0, 1fr) 3.75rem 3.75rem;
+		align-items: center;
+		gap: 0.375rem;
+		padding: 0.375rem 0.5rem;
+	}
+
+	@container (width >= 36rem) {
+		.track {
+			aspect-ratio: 16 / 9;
+		}
+	}
+
+	/* The card beside the track, no taller than it: a long list of bets scrolls. */
+	@container (width >= 52rem) {
+		.meeting {
+			grid-template-columns: minmax(0, 7fr) minmax(21rem, 4fr);
+		}
+
+		.track {
+			width: 100%;
+			max-height: max(15rem, var(--screen-h) - 7.5rem);
+		}
+
+		.side {
+			height: 0;
+			min-height: 100%;
+			border-top: 0;
+			border-left: 2px solid var(--color-line);
+		}
+	}
+</style>

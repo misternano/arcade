@@ -35,9 +35,9 @@ export type GameState = {
 };
 
 export const DIFFICULTIES: Record<Exclude<DifficultyKey, "custom">, Difficulty> = {
-	beginner: { key: "beginner", label: "Beginner (9×9, 10)", rows: 9, cols: 9, mines: 10 },
-	intermediate: { key: "intermediate", label: "Intermediate (16×16, 40)", rows: 16, cols: 16, mines: 40 },
-	expert: { key: "expert", label: "Expert (16×30, 99)", rows: 16, cols: 30, mines: 99 }
+	beginner: { key: "beginner", label: "Beginner", rows: 9, cols: 9, mines: 10 },
+	intermediate: { key: "intermediate", label: "Medium", rows: 16, cols: 16, mines: 40 },
+	expert: { key: "expert", label: "Expert", rows: 16, cols: 30, mines: 99 }
 };
 
 export function clampCustomDifficulty(rows: number, cols: number, mines: number): Difficulty {
@@ -45,7 +45,7 @@ export function clampCustomDifficulty(rows: number, cols: number, mines: number)
 	const c = Math.max(5, Math.min(60, Math.floor(cols)));
 	const maxMines = Math.max(1, r * c - 9);
 	const m = Math.max(1, Math.min(maxMines, Math.floor(mines)));
-	return { key: "custom", label: `Custom (${r}×${c}, ${m})`, rows: r, cols: c, mines: m };
+	return { key: "custom", label: "Custom", rows: r, cols: c, mines: m };
 }
 
 export function createInitialState(difficulty: Difficulty): GameState {

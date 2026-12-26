@@ -36,30 +36,42 @@
 	const loadScene = () => import("../lib/scene3d").then((m) => m.createMinesScene);
 </script>
 
-<div class="arc-panel tone-cyan max-w-full overflow-auto p-2 sm:p-3">
-	<!-- Nothing here to select or preview: a held finger is a flag. -->
-	<div
-		bind:this={well}
-		class="arc-well relative mx-auto grid w-fit gap-px bg-line/40 p-1 pt-6 select-none [-webkit-touch-callout:none]"
-		style={`grid-template-columns: repeat(${grid[0]?.length ?? 0}, max-content);`}
-	>
-		{#each grid as row, r}
-			{#each row as cell, c (cell.row * 1000 + cell.col)}
-				<CellButton
-					{cell}
-					{status}
-					onReveal={() => onReveal(r, c)}
-					onFlag={() => onFlag(r, c)}
-					onChord={() => onChord(r, c)}
-					onHover={() => onHover?.(r, c)}
-					onLeave={() => onLeave?.()}
-					{solid}
-				/>
+<!-- As big as fits, down to a square that can still be hit; then it scrolls. Nothing here to select or preview:
+     a held finger is a flag. -->
+<div class="max-w-full overflow-auto">
+	<div bind:this={well} class="board relative mx-auto w-fit pt-5 select-none [-webkit-touch-callout:none]" style={`--rows:${grid.length};--cols:${grid[0]?.length ?? 1}`}>
+		<div class="grid gap-px bg-line/40" style="grid-template-columns:repeat(var(--cols), var(--cell))">
+			{#each grid as row, r}
+				{#each row as cell, c (cell.row * 1000 + cell.col)}
+					<CellButton
+						{cell}
+						{status}
+						onReveal={() => onReveal(r, c)}
+						onFlag={() => onFlag(r, c)}
+						onChord={() => onChord(r, c)}
+						onHover={() => onHover?.(r, c)}
+						onLeave={() => onLeave?.()}
+						{solid}
+					/>
+				{/each}
 			{/each}
-		{/each}
+		</div>
 		{#if well}
 			<!-- Blocks, flags and mines over the squares; the room above the first row is for flags. -->
 			<Scene3D load={loadScene} data={sceneData} anchor={well} class="absolute inset-0 z-10" onReady={(ok) => (solid = ok)} />
 		{/if}
 	</div>
 </div>
+
+<style>
+	.board {
+		--cell: clamp(var(--least), min(var(--screen-w) / var(--cols), (var(--screen-h) - 1.25rem) / var(--rows)) - 1px, 3.5rem);
+		--least: 1.375rem;
+	}
+
+	@media (pointer: coarse) {
+		.board {
+			--least: 2rem;
+		}
+	}
+</style>

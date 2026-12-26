@@ -1,74 +1,77 @@
 <script lang="ts">
-	import { Board, GameHeader } from "./components";
-	import { minesweeper } from "./lib/util";
+	import { Board } from "./components";
+	import { DIFFICULTIES, clampCustomDifficulty, elapsedSeconds, minesLeft, minesweeper, type DifficultyKey } from "./lib/util";
 	import { onMount, untrack } from "svelte";
+	import { Bomb, Clock, Frown, Laugh, RotateCcw, Smile } from "@lucide/svelte";
 	import { debugFlag } from "#lib/debugFlag.svelte.ts";
 	import { unlockAchievement } from "#lib/achievements.ts";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
-	import { Token, CoinGate, DebugPanel, HowToPlay } from "../components";
+	import { clock } from "#lib/gameUtils.ts";
+	import { Choice, CoinGate, DebugPanel, GameFrame, ResultCard, Stats } from "../components";
 
 	onMount(() => {
 		console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem;width:100%;");
 	})
 
-	/** The result card waits a moment so the board's blast (or win wave) can play first. */
-	let resultShown = $state(false);
-	$effect(() => {
-		const done = $minesweeper.status === "won" || $minesweeper.status === "lost";
-		if (!done) {
-			resultShown = false;
-			return;
-		}
-		const quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const id = setTimeout(() => (resultShown = true), quick ? 0 : 1100);
-		return () => clearTimeout(id);
-	});
+	// The game outlives the page: come back to a fresh board, not to where the last visit left off.
+	untrack(() => $minesweeper.status !== "ready" && minesweeper.reset());
 
-	// Each board costs an entry fee by difficulty and pays its prize for a clear. Custom boards are free
-	// play. Changing difficulty before the first click refunds the fee; a fresh board after that (new
-	// game, new difficulty) forfeits the round and asks for another coin.
+	// Each board costs an entry fee by difficulty and pays its prize for a clear. Custom boards are free play.
 	const slot = coinSlot("Minesweeper");
-	const stakes = $derived(
-		$minesweeper.difficulty.key === "custom" ? null : ECONOMY.minesweeper[$minesweeper.difficulty.key]
-	);
-	let played = false;
-	/** Set by "play again", so the next fresh board takes another coin straight away. */
-	let pendingAgain = false;
-	let lastKey = untrack(() => $minesweeper.difficulty.key);
-	$effect.pre(() => {
-		const key = $minesweeper.difficulty.key;
-		untrack(() => {
-			if (key !== lastKey) {
-				const from = lastKey;
-				lastKey = key;
-				if (slot.paid && !played) slot.cancel();
-				else if (from === "custom") slot.reset();
-			}
-			if (key === "custom" && slot.waiting) slot.free();
-		});
-	});
+	const stakesOf = (key: DifficultyKey) => (key === "custom" ? null : ECONOMY.minesweeper[key]);
+	const level = $derived($minesweeper.difficulty.key);
+	const stakes = $derived(stakesOf(level));
+	const over = $derived($minesweeper.status === "won" || $minesweeper.status === "lost");
 
-	/** A fresh board: settle whatever was left of the last one and set the slot for the next. */
-	const freshBoard = () => {
-		slot.settle(0);
-		if (!stakes) slot.free();
-		else if (pendingAgain) slot.again(stakes.fee);
-		else slot.reset();
-		pendingAgain = false;
-		played = false;
+	let custom = $state({ rows: 16, cols: 16, mines: 40 });
+
+	/** A fresh board. Leaving one part-way loses the fee; leaving an untouched one for other stakes gives it back. */
+	const newGame = (key: DifficultyKey = level) => {
+		const untouched = $minesweeper.status === "ready" && !$minesweeper.flags;
+		const next = stakesOf(key);
+		if (untouched) {
+			if (key !== level) slot.cancel();
+		} else if (over && key === level && next) slot.again(next.fee);
+		else {
+			slot.settle(0);
+			slot.reset();
+		}
+		if (!next) slot.free();
+		if (!untouched) gaveUp = !over;
+		manualFlagsThisGame = 0;
+		minesweeper.newGame(key, custom);
 	};
 
-	const playAgain = () => {
-		pendingAgain = true;
-		reset();
+	const applyCustom = () => {
+		const { rows, cols, mines } = clampCustomDifficulty(custom.rows, custom.cols, custom.mines);
+		custom = { rows, cols, mines };
+		newGame("custom");
+	};
+
+	const LEVELS = [...Object.values(DIFFICULTIES).map((d) => ({ value: d.key, label: d.label })), { value: "custom" as const, label: "Custom" }];
+	const SIZES = [
+		{ key: "rows", label: "Rows", max: 40 },
+		{ key: "cols", label: "Columns", max: 60 },
+		{ key: "mines", label: "Mines", max: 2391 }
+	] as const;
+
+	/** Pays out and hands out the trophies, once a click has ended the game. */
+	const finish = () => {
+		const { status, difficulty, elapsedMs } = $minesweeper;
+		if (status === "lost") slot.settle(0);
+		if (status !== "won") return;
+		slot.settle(stakes?.prize ?? 0);
+		unlockAchievement("win-minesweeper");
+		if (!gaveUp) unlockAchievement("minesweeper-perfect-sweep");
+		if (manualFlagsThisGame === 0) unlockAchievement("minesweeper-no-flags");
+		if (difficulty.key === "beginner" && elapsedMs <= 60_000) unlockAchievement("minesweeper-speed-sweep");
 	};
 
 	/** The square last clicked, for the 3D layer's cascades and blasts. */
 	let origin = $state<readonly [number, number] | null>(null);
 
 	const onReveal = (r: number, c: number) => {
-		played = true;
 		origin = [r, c];
 		const cell = $minesweeper.grid[r]?.[c];
 		const safeRemainingBefore = $minesweeper.difficulty.rows * $minesweeper.difficulty.cols - $minesweeper.difficulty.mines - $minesweeper.revealedSafe;
@@ -76,9 +79,9 @@
 		if (cell && !cell.revealed && !cell.flagged && !cell.mine && cell.adj >= 3) unlockAchievement("minesweeper-brave-click");
 		minesweeper.reveal(r, c);
 		if (safeRemainingBefore === 1 && flagsBefore === $minesweeper.difficulty.mines - 1) unlockAchievement("minesweeper-one-left");
+		finish();
 	};
 	const onFlag = (r: number, c: number) => {
-		played = true;
 		origin = [r, c];
 		const cell = $minesweeper.grid[r]?.[c];
 		minesweeper.flag(r, c);
@@ -90,20 +93,15 @@
 	const onChord = (r: number, c: number) => {
 		origin = [r, c];
 		minesweeper.chord(r, c);
-	};
-
-	const reset = () => {
-		resetThisGame = true;
-		manualFlagsThisGame = 0;
-		minesweeper.reset();
+		finish();
 	};
 
 	const debug = debugFlag("minesweeper");
 
 	let hovered = $state<{ r: number; c: number } | null>(null);
 	let manualFlagsThisGame = 0;
-	let resetThisGame = false;
-	let lastStatus = untrack(() => $minesweeper.status);
+	/** The board before this one was left part-way. */
+	let gaveUp = false;
 	const onHover = (r: number, c: number) => (hovered = { r, c });
 	const onLeave = () => (hovered = null)
 
@@ -118,88 +116,85 @@
 		if (hoveredCell.adj > 0) return `empty (${hoveredCell.adj})`;
 		return "empty";
 	})());
-
-	// Track round boundaries, then score a win once the board reports it.
-	$effect.pre(() => {
-		const game = $minesweeper;
-		untrack(() => {
-			if (lastStatus !== game.status) {
-				if (game.status === "ready") {
-					manualFlagsThisGame = 0;
-					resetThisGame = false;
-					freshBoard();
-				}
-				lastStatus = game.status;
-			}
-
-			if (game.status === "lost") slot.settle(0);
-			if (game.status === "won") {
-				slot.settle(stakes?.prize ?? 0);
-				unlockAchievement("win-minesweeper");
-				if (manualFlagsThisGame === 0) unlockAchievement("minesweeper-no-flags");
-				if (!resetThisGame) unlockAchievement("minesweeper-perfect-sweep");
-				if (game.difficulty.key === "beginner" && game.elapsedMs <= 60_000) unlockAchievement("minesweeper-speed-sweep");
-			}
-		});
-	});
 </script>
 
 {#if debug.on}
-	<DebugPanel status={`status: ${$minesweeper.status}`} rows={[["cell", hoveredLabel]]} onReset={playAgain} />
+	<DebugPanel status={`status: ${$minesweeper.status}`} rows={[["cell", hoveredLabel]]} onReset={() => newGame()} />
 {/if}
 
-<main class="@container min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
-	<header class="mb-8 text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Flags &amp; nerve</p>
-		<h1 class="arc-title tone-cyan mt-4 text-2xl min-[400px]:text-3xl @xl:text-5xl">Minesweeper</h1>
-	</header>
+<GameFrame game="minesweeper" kicker="Flags & nerve" wide={$minesweeper.difficulty.cols > 20} moreRows={level === "custom" ? 1 : 0}>
+	{#snippet top()}
+		<Stats
+			stats={[
+				{ label: "Mines", value: $minesLeft, icon: Bomb },
+				{ label: "Time", value: clock($elapsedSeconds), icon: Clock }
+			]}
+		>
+			{@const Face = $minesweeper.status === "lost" ? Frown : $minesweeper.status === "won" ? Laugh : Smile}
+			<button type="button" class="arc-btn tone-yellow size-13 p-0 sm:size-14" onclick={() => newGame()} aria-label="Restart" title="Restart">
+				<Face size={26} strokeWidth={2.5} />
+			</button>
+		</Stats>
+	{/snippet}
 
-	<div class="mx-auto flex w-fit max-w-full flex-col items-center gap-5">
-		<GameHeader />
+	<Board
+		grid={$minesweeper.grid}
+		status={$minesweeper.status}
+		{onReveal}
+		{onFlag}
+		{onChord}
+		{onHover}
+		{onLeave}
+		{hovered}
+		{origin}
+	/>
 
-		<div class="relative max-w-full">
-			<Board
-				grid={$minesweeper.grid}
-				status={$minesweeper.status}
-				{onReveal}
-				{onFlag}
-				{onChord}
-				{onHover}
-				{onLeave}
-				{hovered}
-				{origin}
+	{#snippet overlay()}
+		{#if stakes}
+			<CoinGate coin={slot} fee={stakes.fee} prize={`Win ${stakes.prize}`} tone="tone-cyan" />
+		{/if}
+		{#if over}
+			{@const won = $minesweeper.status === "won"}
+			<!-- Once the blast (or the wave of a win) has crossed the board. -->
+			<ResultCard
+				title={won ? "You win" : "Boom"}
+				tone={won ? "tone-lime" : "tone-red"}
+				line={won ? `in ${clock($elapsedSeconds)}` : undefined}
+				coin={slot}
+				fee={stakes?.fee}
+				delay={1100}
+				onagain={() => newGame()}
 			/>
+		{/if}
+	{/snippet}
 
-			{#if stakes}
-				<CoinGate {slot} fee={stakes.fee} prize={`Clear it to win ${stakes.prize}`} tone="tone-cyan" />
-			{/if}
-
-			{#if resultShown && ($minesweeper.status === "won" || $minesweeper.status === "lost")}
-				<div class="absolute inset-0 z-20 grid place-items-center p-4">
-					<div class="absolute inset-0 bg-ink/70"></div>
-					<div class={`arc-panel animate-pop-in relative w-full max-w-sm p-6 text-center ${$minesweeper.status === "won" ? "tone-lime" : "tone-red"}`}>
-						<h2 class="arc-title text-2xl text-(--tone) sm:text-3xl">
-							{$minesweeper.status === "won" ? "You win" : "Boom"}
-						</h2>
-						<p class="mt-3 text-2xl leading-none text-phosphor">
-							{$minesweeper.status === "won" ? "Clean sweep. No guesses needed." : "That one was armed."}
-						</p>
-						{#if slot.paid}
-							<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none {slot.won ? 'text-neon-lime' : 'text-neon-red'}">
-								<Token size={14} class="fill-current" /> {slot.won ? `+${slot.won} tokens` : `−${stakes?.fee ?? 0} tokens`}
-							</p>
-						{/if}
-						<button type="button" onclick={playAgain} class="arc-btn tone-yellow mt-5">
-							Play again{slot.paid && stakes ? ` · ${stakes.fee}` : ""}
-						</button>
-					</div>
+	{#snippet controls()}
+		<div class="flex flex-wrap gap-2 sm:gap-3">
+			<Choice label="Difficulty" options={LEVELS} value={level} onpick={newGame} class="grow basis-full sm:basis-auto" />
+			{#if level === "custom"}
+				<div class="arc-input flex h-10 grow items-center justify-center gap-1.5 px-2" role="group" aria-label="Board size">
+					{#each SIZES as { key, label, max } (key)}
+						{#if key === "cols"}<span class="text-faint" aria-hidden="true">×</span>{/if}
+						{#if key === "mines"}<Bomb size={14} strokeWidth={2.5} class="ml-1 text-faint" />{/if}
+						<input
+							type="number"
+							min={key === "mines" ? 1 : 5}
+							{max}
+							bind:value={custom[key]}
+							onchange={applyCustom}
+							class={`bg-transparent text-center tabular-nums outline-hidden ${key === "mines" ? "w-13" : "w-8"} [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+							aria-label={label}
+						/>
+					{/each}
 				</div>
 			{/if}
+			<button type="button" class="arc-btn tone-yellow h-10 grow py-0" onclick={() => newGame()}>
+				<RotateCcw size={13} strokeWidth={2.5} /> New game
+			</button>
 		</div>
-	</div>
+	{/snippet}
 
-	<!-- Outside the column above, which is only as wide as the board. -->
-	<HowToPlay class="mt-5">
+	{#snippet rules()}
 		<p>Click to reveal, right-click (or hold, on a touch screen) to flag. A number says how many mines touch it; once they're all flagged, click it to open the rest.</p>
-	</HowToPlay>
-</main>
+	{/snippet}
+</GameFrame>

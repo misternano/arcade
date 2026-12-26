@@ -102,7 +102,7 @@
 	onfocus={() => onHover?.()}
 	onblur={() => onLeave?.()}
 	class={[
-		"grid size-8 place-items-center select-none md:size-9",
+		"grid size-(--cell) place-items-center select-none",
 		cell.revealed
 			? status === "lost" && cell.mine
 				? "bg-neon-red/30"
@@ -116,15 +116,15 @@
 		{#if cell.mine && solid}
 			<span class="opacity-0">*</span>
 		{:else if cell.mine}
-			<Bomb size={18} strokeWidth={2.5} class="text-neon-red arc-glow" />
+			<Bomb strokeWidth={2.5} class="arc-glow size-1/2 text-neon-red" />
 		{:else if cell.adj > 0}
-			<span class={["font-pixel text-xs leading-none md:text-sm", numberClass(cell.adj)].join(" ")}>{cell.adj}</span>
+			<span class={["font-pixel text-[length:calc(var(--cell)*0.39)] leading-none", numberClass(cell.adj)].join(" ")}>{cell.adj}</span>
 		{:else}
 			<span class="opacity-0">0</span>
 		{/if}
 	{:else}
 		{#if cell.flagged && !solid}
-			<Flag size={16} strokeWidth={2.5} class="fill-neon-yellow/40 text-neon-yellow" />
+			<Flag strokeWidth={2.5} class="size-[45%] fill-neon-yellow/40 text-neon-yellow" />
 		{:else}
 			<span class="opacity-0">.</span>
 		{/if}

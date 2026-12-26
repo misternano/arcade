@@ -13,8 +13,6 @@
 	 * flat, as one joined-up ribbon.
 	 */
 	interface Props {
-		score: number;
-		highestScore: number;
 		/** Cells along each side. */
 		size: number;
 		/** Head first. */
@@ -27,7 +25,7 @@
 		motion: Readonly<Motion>;
 	}
 
-	let { score, highestScore, size, snake, dir, apple, crashed = false, motion }: Props = $props();
+	let { size, snake, dir, apple, crashed = false, motion }: Props = $props();
 
 	let well = $state<HTMLDivElement>()
 	let solid = $state(false)
@@ -66,62 +64,49 @@
 		}
 		return d;
 	};
-
-	const pad = (n: number) => String(n).padStart(4, "0")
 </script>
 
-<div class="arc-panel tone-lime p-1.5 sm:p-3">
-	<div class="mb-2.5 flex justify-between gap-6 px-0.5">
-		<p class="font-pixel text-[0.625rem] text-neon-lime">
-			SCORE <span class="arc-glow text-phosphor tabular-nums">{pad(score)}</span>
-		</p>
-		<p class="font-pixel text-[0.625rem] text-neon-yellow">
-			HI <span class="arc-glow text-phosphor tabular-nums">{pad(highestScore)}</span>
-		</p>
-	</div>
-
-	<div
-		bind:this={well}
-		class="arc-well relative aspect-[1.233/1] w-[320px] min-[400px]:w-[340px] sm:w-[420px] md:w-[460px] md:@min-[34rem]:w-[580px]"
-		role="img"
-		aria-label={`Snake, ${snake.length} long`}
-		data-board
-		data-snake={snake.length}
-		data-head={snake[0]?.join()}
-		data-dir={dir}
-		data-apple={apple?.join()}
-		data-crashed={crashed || undefined}
-	>
-		{#if !solid}
-			<svg viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges" class="absolute inset-0 size-full">
-				<pattern id="snake-check" width="2" height="2" patternUnits="userSpaceOnUse">
-					<rect width="2" height="2" fill="#130f2a" />
-					<path d="M0 0h1v1H0zM1 1h1v1H1z" fill="#1f1943" />
-				</pattern>
-				<rect width={size} height={size} fill="url(#snake-check)" />
-				{#if apple}
-					<g transform={`translate(${apple[1]} ${apple[0]}) scale(${1 / 8})`}>
-						{#each APPLE as row, y (y)}
-							{#each row as ink, x (x)}
-								{#if INK[ink]}<rect {x} {y} width="1" height="1" fill={INK[ink]} />{/if}
-							{/each}
+<div
+	bind:this={well}
+	class="relative aspect-[1.233/1] w-[min(var(--screen-w),var(--screen-h)*1.233)]"
+	role="img"
+	aria-label={`Snake, ${snake.length} long`}
+	data-board
+	data-snake={snake.length}
+	data-head={snake[0]?.join()}
+	data-dir={dir}
+	data-apple={apple?.join()}
+	data-crashed={crashed || undefined}
+>
+	{#if !solid}
+		<svg viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges" class="absolute inset-0 size-full">
+			<pattern id="snake-check" width="2" height="2" patternUnits="userSpaceOnUse">
+				<rect width="2" height="2" fill="#130f2a" />
+				<path d="M0 0h1v1H0zM1 1h1v1H1z" fill="#1f1943" />
+			</pattern>
+			<rect width={size} height={size} fill="url(#snake-check)" />
+			{#if apple}
+				<g transform={`translate(${apple[1]} ${apple[0]}) scale(${1 / 8})`}>
+					{#each APPLE as row, y (y)}
+						{#each row as ink, x (x)}
+							{#if INK[ink]}<rect {x} {y} width="1" height="1" fill={INK[ink]} />{/if}
 						{/each}
-					</g>
-				{/if}
-				{#if snake.length}
-					<path d={snake.map(piece).join("")} fill="#5fd235" />
-					<!-- Drawn facing right, then turned. -->
-					<g transform={`translate(${snake[0]![1]} ${snake[0]![0]}) rotate(${FACING[dir]} 0.5 0.5)`}>
-						<rect x="0.02" y="0.02" width="0.96" height="0.96" fill={crashed ? "#ff4d5e" : "#d6ffbf"} />
-						<rect x="0.52" y="0.14" width="0.26" height="0.26" fill="#0b0916" />
-						<rect x="0.52" y="0.6" width="0.26" height="0.26" fill="#0b0916" />
-					</g>
-				{/if}
-			</svg>
-		{/if}
-		{#if well}
-			<!-- Reaches past the board for the wreckage of a crash. -->
-			<Scene3D load={loadScene} data={sceneData} anchor={well} options={{ ground: false }} class="absolute z-10" style="inset: -44px -14px 0;" onReady={(ok) => (solid = ok)} />
-		{/if}
-	</div>
+					{/each}
+				</g>
+			{/if}
+			{#if snake.length}
+				<path d={snake.map(piece).join("")} fill="#5fd235" />
+				<!-- Drawn facing right, then turned. -->
+				<g transform={`translate(${snake[0]![1]} ${snake[0]![0]}) rotate(${FACING[dir]} 0.5 0.5)`}>
+					<rect x="0.02" y="0.02" width="0.96" height="0.96" fill={crashed ? "#ff4d5e" : "#d6ffbf"} />
+					<rect x="0.52" y="0.14" width="0.26" height="0.26" fill="#0b0916" />
+					<rect x="0.52" y="0.6" width="0.26" height="0.26" fill="#0b0916" />
+				</g>
+			{/if}
+		</svg>
+	{/if}
+	{#if well}
+		<!-- Reaches past the board for the wreckage of a crash. -->
+		<Scene3D load={loadScene} data={sceneData} anchor={well} options={{ ground: false }} class="absolute z-10" style="inset: -44px -14px 0;" onReady={(ok) => (solid = ok)} />
+	{/if}
 </div>

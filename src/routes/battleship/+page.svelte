@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte"
-	import { Cpu, Eye, Globe, RotateCcw, RotateCw, Shuffle, Trash2, Users } from "@lucide/svelte"
+	import { Ship, Shuffle } from "@lucide/svelte"
 	import {
 		SHIPS,
 		allSunk,
@@ -33,10 +33,11 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Token, DebugPanel, HowToPlay, RoomPanel } from "../components"
+	import { Choice, CoinGate, DebugPanel, GameFrame, OPPONENTS, Players, ResultCard, VersusOptions } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
-	import { tokens, earn, topUpIfLow } from "#lib/wallet.ts"
+	import { playerName } from "#lib/profile.ts"
+	import { earn } from "#lib/wallet.ts"
 
 	type Player = 0 | 1
 	type Mode = "cpu" | "local" | "online"
@@ -196,7 +197,7 @@
 		settings.mode === "cpu"
 			? p === 0 ? "You" : "CPU"
 			: online
-				? p === you ? "You" : (room.opponent?.name ?? "Opponent")
+				? p === you ? "You" : (room.opponent?.name ?? "Waiting…")
 				: `Player ${p + 1}`
 	const cpuTurn = $derived(phase === "battle" && settings.mode === "cpu" && shooter === CPU)
 
@@ -212,18 +213,27 @@
 		shuffled = false
 	}
 
-	// Tokens: against the CPU, placing ships is free and "Start battle" takes the entry fee (by level); a
-	// win pays the prize, and leaving a battle part-way loses the stake. Hot-seat games are free; beating
-	// someone online pays a flat bonus.
+	// Tokens: a battle against the CPU takes an entry fee by level and pays out for a win; leaving one
+	// part-way loses the stake. Hot-seat games are free; beating someone online pays a flat bonus.
 	const slot = coinSlot("Battleship")
 	const stakes = $derived(ECONOMY.battleship[settings.level])
-	const canAffordFee = $derived($tokens >= stakes.fee)
 	let onlineBonus = $state(0)
 
+	const leaveCpuGame = (change?: Partial<Settings>) => {
+		if (settings.mode !== "cpu") return
+		const stakesChange = Boolean(change && ((change.mode && change.mode !== "cpu") || (change.level && change.level !== settings.level)))
+		// Until the battle starts nothing is lost: the coin stays in, or comes back with a change of stakes.
+		if (phase === "placing") {
+			if (stakesChange) slot.cancel()
+		} else if (phase === "over" && !stakesChange) slot.again(stakes.fee)
+		else {
+			slot.settle(0)
+			slot.reset()
+		}
+	}
+
 	const newGame = (change?: Partial<Settings>, alternate = false) => {
-		slot.settle(0)
-		slot.reset()
-		topUpIfLow()
+		leaveCpuGame(change)
 		onlineBonus = 0
 		if (change) {
 			if (change.mode && change.mode !== "online") room.leave()
@@ -243,7 +253,7 @@
 		awaitingPass = false
 		handoff = null
 		last = null
-		log = "Place your fleet"
+		log = ""
 		resetPlacement(0)
 	}
 
@@ -298,13 +308,8 @@
 		shuffled = false
 	}
 
-	const confirmFleet = (paid = true) => {
+	const confirmFleet = () => {
 		if (!isFleetComplete(fleet)) return
-		if (settings.mode === "cpu") {
-			if (paid) {
-				if (!slot.insert(stakes.fee)) return
-			} else slot.free()
-		}
 		if (isHuman(placer) && !shuffled) unlockAchievement("battleship-architect")
 
 		if (online) {
@@ -320,7 +325,6 @@
 			seas = [newSea(fleet), seas[1]]
 			resetPlacement(1)
 			handoff = { to: 1, next: "placing" }
-			log = "Player 2: place your fleet"
 		} else {
 			seas = [seas[0], newSea(fleet)]
 			fleet = []
@@ -332,7 +336,7 @@
 	const beginBattle = () => {
 		phase = "battle"
 		shooter = starter
-		log = settings.mode === "cpu" ? (starter === 0 ? "Your shot — pick a target" : "CPU fires first…") : `${nameOf(starter)} fires first`
+		log = settings.mode === "cpu" && starter === 0 ? "You fire first" : `${nameOf(starter)} fires first`
 	}
 
 	// ---------- battle ----------
@@ -358,6 +362,10 @@
 		if (lost === SHIPS.length - 1) unlockAchievement("battleship-last-ship")
 	}
 
+	/** "CPU: B7 — hit!", for the status line. */
+	const report = (from: Player, r: number, c: number, mark: Mark, sunk: ShipId | null) =>
+		`${nameOf(from)}: ${coord(r, c)} — ${sunk ? `${shipById(sunk).name} sunk!` : mark === "hit" ? "hit!" : "miss"}`
+
 	const shoot = (from: Player, r: number, c: number) => {
 		const into = other(from)
 		const res = fire(seas[into], r, c)
@@ -374,9 +382,7 @@
 			if (nextStats.streak >= 3) unlockAchievement("battleship-hot-streak")
 		}
 
-		const shipName = res.sunk ? shipById(res.sunk).name : ""
-		const whose = settings.mode === "cpu" ? (into === 0 ? "your" : "the enemy") : `${nameOf(into)}'s`
-		log = `${nameOf(from)} fired at ${coord(r, c)} — ${res.sunk ? `sank ${whose} ${shipName}!` : hit ? "Hit!" : "Miss."}`
+		log = report(from, r, c, res.mark, res.sunk)
 
 		if (allSunk(res.sea)) {
 			phase = "over"
@@ -407,7 +413,6 @@
 		if (handoff.next === "battle") shooter = handoff.to
 		awaitingPass = false
 		handoff = null
-		if (phase === "battle" && !last) log = `${nameOf(shooter)}: pick a target`
 	}
 
 	$effect(() => {
@@ -491,28 +496,53 @@
 	const targetLocked = (r: number, c: number) =>
 		phase !== "battle" || cpuTurn || awaitingPass || (online && (shooter !== you || !room.full)) || seas[target].shots[r][c] !== null
 
-	/** The status line online, built from the room's latest state. */
-	const onlineLog = $derived.by(() => {
-		const v = room.view
-		if (!room.code) return "Place your fleet, then create or join a room"
-		if (!v) return "Joining…"
-		const them = nameOf(other(v.you))
-		if (v.phase === "placing") {
-			if (!v.ready[v.you]) return room.full ? `Place your fleet — ${v.ready[other(v.you)] ? `${them} is ready` : `${them} is placing`}` : "Place your fleet while you wait"
-			return room.full ? `Fleet ready — waiting for ${them}` : "Fleet ready — waiting for an opponent"
+	const status = $derived.by(() => {
+		if (online) {
+			const v = room.view
+			if (!room.code) return "Create or join a room"
+			if (!v) return "Joining…"
+			const them = nameOf(other(v.you))
+			if (v.phase === "placing") {
+				if (!v.ready[v.you]) return room.full && v.ready[other(v.you)] ? `${them} is ready` : "Place your fleet"
+				return room.full ? `Waiting for ${them}…` : "Waiting for opponent…"
+			}
+			if (!room.full) return "Opponent left — waiting…"
+			if (v.forfeit !== null) return `${nameOf(v.forfeit)} forfeited`
+			if (v.last) return report(v.last.shooter, v.last.r, v.last.c, v.last.mark, v.last.sunk)
+			return v.shooter === v.you ? "You fire first" : `${them} fires first`
 		}
-		if (!room.full) return "Opponent left — waiting…"
-		const shot = v.last
-		const report = shot
-			? `${shot.shooter === v.you ? "You" : them} fired at ${coord(shot.r, shot.c)} — ${
-					shot.sunk ? `sank ${shot.shooter === v.you ? `${them}'s` : "your"} ${shipById(shot.sunk).name}!` : shot.mark === "hit" ? "Hit!" : "Miss."
-				}`
-			: ""
-		if (v.forfeit !== null) return v.forfeit === v.you ? "You forfeited" : `${them} forfeited — you win`
-		if (v.phase === "over") return report
-		const next = v.shooter === v.you ? "your shot" : `${them} is taking aim…`
-		return report ? `${report} · ${next[0].toUpperCase()}${next.slice(1)}` : v.shooter === v.you ? "You fire first — pick a target" : `${them} fires first…`
+		if (phase === "placing") return settings.mode === "local" ? `${nameOf(placer)}, place your fleet` : "Place your fleet"
+		return log
 	})
+
+	/** Whoever's screen this is on the left, over their own waters, and their enemy on the right. */
+	const seats = $derived(
+		[viewer, target].map((p) => ({
+			id: p,
+			name: (settings.mode !== "local" && p === viewer && $playerName) || nameOf(p),
+			tag: settings.mode === "cpu" ? (p === CPU ? "CPU" : "1P") : `${p + 1}P`,
+			tone: p === viewer ? "tone-cyan" : "tone-red",
+			active: phase === "battle" && shooter === p && !awaitingPass && !(online && !room.full),
+			out: phase === "over" && winner !== p,
+			// Ships still afloat.
+			score: SHIPS.length - sunkShips(seas[p]).length
+		}))
+	)
+
+	const result = $derived.by(() => {
+		if (phase !== "over" || winner === null) return null
+		const won = settings.mode === "local" || winner === viewer
+		return {
+			title: settings.mode !== "local" && won ? "You win" : `${nameOf(winner)} wins`,
+			tone: won ? "tone-lime" : "tone-red",
+			line: forfeited !== null ? `${nameOf(forfeited)} forfeited.` : `${stats[winner].shots} shots, ${accuracy(winner)}% on target`
+		}
+	})
+
+	const DIRECTIONS = [
+		{ value: "h", label: "Across" },
+		{ value: "v", label: "Down" }
+	] as const
 
 	const accuracy = (p: Player) => (stats[p].shots ? Math.round((stats[p].hits / stats[p].shots) * 100) : 0)
 
@@ -546,228 +576,209 @@
 	</DebugPanel>
 {/if}
 
-{#snippet fleetStatus(sea: SeaState, title: string, reveal: boolean)}
-	<div class="flex flex-col gap-1.5">
-		<p class="font-pixel-label text-[0.5rem] text-faint">{title}</p>
-		<ul class="flex flex-wrap gap-x-4 gap-y-1">
-			{#each SHIPS as ship (ship.id)}
-				{@const p = sea.fleet.find((x) => x.id === ship.id)}
-				{@const sunk = Boolean(p && isSunk(sea, p))}
-				{@const hits = reveal && p ? placementCells(p).filter(([r, c]) => sea.shots[r][c] === "hit").length : sunk ? ship.length : 0}
-				<li class={`flex items-center gap-2 text-lg leading-none ${sunk ? "text-neon-red line-through" : "text-dim"}`}>
-					<span class="flex gap-0.5" aria-hidden="true">
-						{#each Array.from({ length: ship.length }, (_, i) => i) as i (i)}
-							<span class={`size-2 border border-black ${i < hits ? "bg-neon-red" : "bg-neon-blue/60"}`}></span>
-						{/each}
-					</span>
-					{ship.name}
-				</li>
-			{/each}
-		</ul>
-	</div>
+{#snippet squares(length: number, hits: number, faded = false)}
+	<span class="flex gap-0.5" aria-hidden="true">
+		{#each { length }, i (i)}
+			<span class={`size-2.5 border border-black ${i < hits ? "bg-neon-red" : faded ? "bg-neon-blue/35" : "bg-neon-blue"}`}></span>
+		{/each}
+	</span>
 {/snippet}
 
-<main class="@container min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
-	<header class="mb-8 text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {online && room.code ? `Room ${room.code}` : "Hunt & sink"}</p>
-		<h1 class="arc-title tone-blue mt-4 text-2xl min-[400px]:text-3xl @xl:text-5xl">Battleship</h1>
-	</header>
+<!-- A fleet in miniature: its own side sees every hit, the other only what it has sunk. -->
+{#snippet fleetRow(sea: SeaState, reveal: boolean)}
+	<ul class="fleet">
+		{#each SHIPS as ship (ship.id)}
+			{@const p = sea.fleet.find((x) => x.id === ship.id)}
+			{@const sunk = Boolean(p && isSunk(sea, p))}
+			{@const hits = sunk ? ship.length : reveal && p ? placementCells(p).filter(([r, c]) => sea.shots[r][c] === "hit").length : 0}
+			<li class={sunk ? "opacity-60" : ""} title={`${ship.name}${sunk ? " (sunk)" : ""}`}>
+				{@render squares(ship.length, hits)}
+				<span class="sr-only">{ship.name}{sunk ? ", sunk" : hits ? `, ${hits} hit` : ""}</span>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
 
-	{#if handoff}
-		<section class="arc-panel tone-blue animate-pop-in mx-auto flex max-w-md flex-col items-center gap-4 p-8 text-center">
-			<Eye size={40} strokeWidth={2} class="arc-glow text-neon-blue" />
-			<h2 class="arc-title text-lg text-(--tone) sm:text-xl">Pass to {nameOf(handoff.to)}</h2>
-			<p class="text-2xl leading-tight text-dim">
-				{handoff.next === "placing" ? "No peeking at the other fleet." : "Your opponent's waters are hidden until you're ready."}
-			</p>
-			<button type="button" class="arc-btn tone-yellow" onclick={takeOver}>I'm {nameOf(handoff.to)} — ready</button>
-		</section>
-	{:else}
-		<!-- Always two lines tall, so a longer message never pushes the boards down. -->
-		<p class="mx-auto mb-5 grid h-[2lh] max-w-3xl place-items-center text-center text-2xl leading-tight text-phosphor" aria-live="polite">
-			<span class="line-clamp-2">&gt; {cpuTurn ? "CPU is taking aim…" : online ? onlineLog : log}</span>
-		</p>
+<GameFrame game="battleship" kicker={online && room.code ? `Room ${room.code}` : "Hunt & sink"} wide moreRows={settings.mode === "cpu" ? 0 : 1}>
+	{#snippet top()}
+		<Players {seats} {status}>
+			{#snippet emblem()}<Ship size={28} strokeWidth={2} class="text-(--tone)" />{/snippet}
+		</Players>
+	{/snippet}
+
+	<div class="seas" class:battle={phase !== "placing"}>
+		<div class="mine">
+			<Sea
+				label={settings.mode === "local" ? `${nameOf(viewer)}'s waters` : "Your waters"}
+				look={ownLook}
+				onCell={phase === "placing" ? onPlaceCell : undefined}
+				onHover={(c) => (hover = c)}
+				ships={phase === "placing" ? placedShips : ownShips}
+				ghost={placementGhost}
+				shot={phase === "placing" ? null : ownShot}
+				peer={enemyAim}
+			/>
+			{#if phase !== "placing"}{@render fleetRow(seas[viewer], true)}{/if}
+		</div>
 
 		{#if phase === "placing"}
-			<div class="mx-auto flex max-w-5xl flex-col items-center gap-6 @min-[52rem]:flex-row @min-[52rem]:items-start @min-[52rem]:justify-center">
-				<div class="arc-panel tone-blue p-3 sm:p-4">
-					<p class="font-pixel-label mb-3 text-[0.5rem] text-neon-blue">
-						{settings.mode !== "local" ? "Your waters" : `${nameOf(placer)}'s waters`}
-					</p>
-					<Sea label="Your waters" look={ownLook} onCell={onPlaceCell} onHover={(c) => (hover = c)} ships={placedShips} ghost={placementGhost} />
-				</div>
-
-				<div class="arc-panel tone-blue flex w-full max-w-sm flex-col gap-4 p-4">
-					<p class="font-pixel-label text-[0.55rem] text-phosphor">Deploy fleet</p>
-					<ul class="flex flex-col gap-2">
-						{#each SHIPS as ship (ship.id)}
-							{@const placed = fleet.some((p) => p.id === ship.id)}
-							<li>
-								<button
-									type="button"
-									class={`flex w-full items-center gap-3 border-2 px-3 py-2 text-left text-xl leading-none transition-colors
-										${selected === ship.id ? "border-neon-yellow bg-neon-yellow/10 text-phosphor" : placed ? "border-line text-faint hover:border-neon-blue" : "border-line text-dim hover:border-neon-blue"}`}
-									aria-pressed={selected === ship.id}
-									onclick={() => {
-										fleet = fleet.filter((p) => p.id !== ship.id)
-										selected = ship.id
-									}}
-								>
-									<span class="flex gap-0.5" aria-hidden="true">
-										{#each Array.from({ length: ship.length }, (_, i) => i) as i (i)}
-											<span class={`size-2.5 border border-black ${placed ? "bg-neon-blue/40" : "bg-neon-blue"}`}></span>
-										{/each}
-									</span>
-									<span class="flex-1">{ship.name}</span>
-									<span class="font-pixel text-[0.5rem]">{placed ? "✓" : selected === ship.id ? "▶" : ""}</span>
-								</button>
-							</li>
-						{/each}
-					</ul>
-					<div class="grid grid-cols-3 gap-2">
-						<button type="button" class="arc-btn arc-btn-ghost tone-cyan px-2" onclick={rotate} title="Rotate (R)">
-							<RotateCw size={14} strokeWidth={2.5} /> {orient === "h" ? "Horiz" : "Vert"}
-						</button>
-						<button type="button" class="arc-btn arc-btn-ghost tone-violet px-2" onclick={shuffleFleet}>
-							<Shuffle size={14} strokeWidth={2.5} /> Shuffle
-						</button>
-						<button type="button" class="arc-btn arc-btn-ghost tone-red px-2" onclick={clearFleet}>
-							<Trash2 size={14} strokeWidth={2.5} /> Clear
-						</button>
-					</div>
-					<button
-						type="button"
-						class="arc-btn tone-yellow"
-						disabled={!isFleetComplete(fleet) || (online && (!room.code || fleetSent)) || (settings.mode === "cpu" && !canAffordFee)}
-						onclick={() => confirmFleet()}
-					>
-						{online
-							? fleetSent ? "Fleet ready" : "Ready"
-							: settings.mode === "cpu"
-								? `Start battle · ${stakes.fee} tokens`
-								: placer === 0 ? "Done — pass to Player 2" : "Done — start battle"}
+			<div class="dock">
+				<ul class="flex gap-2 @min-[40rem]:grid">
+					{#each SHIPS as ship (ship.id)}
+						{@const placed = fleet.some((p) => p.id === ship.id)}
+						<li class="flex-auto">
+							<button
+								type="button"
+								class={`flex h-10 w-full items-center justify-center gap-2 border-2 px-1.5 @min-[40rem]:justify-between @min-[40rem]:px-2.5 text-left text-xl leading-none transition-colors
+									${selected === ship.id ? "border-neon-yellow bg-neon-yellow/10 text-phosphor" : placed ? "border-line text-faint hover:border-neon-blue" : "border-line text-dim hover:border-neon-blue"}`}
+								aria-pressed={selected === ship.id}
+								disabled={fleetSent}
+								onclick={() => {
+									fleet = fleet.filter((p) => p.id !== ship.id)
+									selected = ship.id
+								}}
+							>
+								<span class="sr-only @min-[40rem]:not-sr-only">{ship.name}</span>
+								{@render squares(ship.length, 0, placed)}
+							</button>
+						</li>
+					{/each}
+				</ul>
+				<div class="flex flex-wrap gap-1.5 @min-[40rem]:gap-2">
+					<Choice label="Direction" options={DIRECTIONS} value={orient} onpick={rotate} class="grow" />
+					<button type="button" class="arc-btn arc-btn-ghost h-10 grow px-2 py-0" onclick={shuffleFleet} disabled={fleetSent}>
+						<Shuffle size={13} strokeWidth={2.5} /> Shuffle
 					</button>
-					{#if settings.mode === "cpu"}
-						<p class="-mt-2 text-center text-lg leading-tight text-neon-lime">Sink the fleet to win {stakes.prize}</p>
-						<button type="button" class="arc-btn arc-btn-ghost tone-violet" disabled={!isFleetComplete(fleet)} onclick={() => confirmFleet(false)}>
-							Free battle (no prize)
-						</button>
-					{/if}
+					<button type="button" class="arc-btn arc-btn-ghost h-10 grow px-2 py-0" onclick={clearFleet} disabled={fleetSent}>Clear</button>
 				</div>
+				<button type="button" class="arc-btn tone-yellow h-10 w-full py-0" disabled={!isFleetComplete(fleet) || (online && (!room.code || fleetSent))} onclick={confirmFleet}>
+					{online ? "Ready" : settings.mode === "local" && placer === 0 ? "Done" : "Start battle"}
+				</button>
 			</div>
 		{:else}
-			<div class="mx-auto flex max-w-5xl flex-col items-center gap-6 @min-[52rem]:flex-row @min-[52rem]:items-start @min-[52rem]:justify-center">
-				<div class="flex w-min flex-col items-center gap-3">
-					<div class="arc-panel tone-blue relative p-3 sm:p-4">
-						<p class="font-pixel-label mb-3 text-[0.5rem] text-neon-blue">
-							{settings.mode !== "local" ? "Enemy waters" : `${nameOf(target)}'s waters`}
-						</p>
-						<Sea label="Enemy waters" look={enemyLook} onCell={onTargetCell} isDisabled={targetLocked} ships={enemyShips} shot={enemyShot} onAim={onEnemyAim} />
-
-						{#if phase === "over" && winner !== null}
-							{@const won = settings.mode === "local" || winner === viewer}
-							<div class="absolute inset-0 z-20 grid place-items-center p-4">
-								<div class="absolute inset-0 bg-ink/60"></div>
-								<div class={`arc-panel animate-pop-in relative w-full max-w-xs p-5 text-center ${won ? "tone-lime" : "tone-red"}`}>
-									<h2 class="arc-title text-xl text-(--tone) sm:text-2xl">
-										{settings.mode !== "local" ? (winner === viewer ? "Victory" : forfeited !== null ? "Forfeited" : "Sunk") : `${nameOf(winner)} wins`}
-									</h2>
-									<p class="mt-3 text-2xl leading-tight text-phosphor">
-										{#if forfeited !== null}
-											{forfeited === viewer ? "You gave up the battle." : `${nameOf(forfeited)} forfeited.`}
-										{:else}
-											{stats[winner].shots} shots · {accuracy(winner)}% accuracy
-										{/if}
-									</p>
-									{#if (settings.mode === "cpu" && slot.paid) || onlineBonus}
-										{@const got = settings.mode === "cpu" ? (slot.won ?? 0) : onlineBonus}
-										<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
-											<Token size={14} class="fill-current" /> {got ? `+${got} tokens` : `−${stakes.fee} tokens`}
-										</p>
-									{/if}
-									<button type="button" class="arc-btn tone-yellow mt-5" onclick={() => newGame(undefined, true)}>Play Again</button>
-								</div>
-							</div>
-						{/if}
-					</div>
-					{@render fleetStatus(seas[target], settings.mode !== "local" ? "Enemy fleet" : `${nameOf(target)}'s fleet`, phase === "over")}
-				</div>
-
-				<div class="flex flex-col items-center gap-4">
-					<div class="arc-panel flex w-min flex-col gap-3 p-3">
-						<p class="font-pixel-label text-[0.5rem] text-faint">
-							{settings.mode !== "local" ? "Your fleet" : `${nameOf(viewer)}'s fleet`}
-						</p>
-						<Sea label="Your fleet" look={ownLook} small ships={ownShips} shot={ownShot} peer={enemyAim} />
-						{@render fleetStatus(seas[viewer], "Damage report", true)}
-						<div class="flex items-baseline justify-between gap-3 border-t-2 border-line/60 pt-2">
-							<span class="font-pixel-label text-[0.5rem] text-faint">Accuracy</span>
-							<span class="font-pixel text-[0.625rem] text-phosphor tabular-nums">
-								{accuracy(viewer)}% <span class="text-faint">({stats[viewer].hits}/{stats[viewer].shots})</span>
-							</span>
-						</div>
-					</div>
-					{#if awaitingPass}
-						<button type="button" class="arc-btn tone-yellow" onclick={passDevice}>End turn — pass to {nameOf(other(shooter))}</button>
-					{/if}
-				</div>
+			<div class="theirs">
+				<Sea
+					label={settings.mode === "local" ? `${nameOf(target)}'s waters` : "Enemy waters"}
+					look={enemyLook}
+					onCell={onTargetCell}
+					isDisabled={targetLocked}
+					ships={enemyShips}
+					shot={enemyShot}
+					onAim={onEnemyAim}
+				/>
+				{@render fleetRow(seas[target], phase === "over")}
 			</div>
+			{#if settings.mode === "local"}
+				<button type="button" class="pass arc-btn tone-yellow h-10 w-full py-0" onclick={passDevice} disabled={!awaitingPass}>End turn</button>
+			{/if}
 		{/if}
-	{/if}
+	</div>
 
-	<section class="arc-panel tone-blue mx-auto mt-10 flex w-full max-w-2xl flex-wrap items-center justify-center gap-3 p-4 sm:p-5" aria-label="Game options">
-		<!-- Shut while an online battle is under way: forfeit it first (see the room panel). -->
-		<fieldset class="contents" disabled={inMatch}>
-		<div class="flex flex-wrap justify-center gap-2" role="group" aria-label="Opponent">
-			<button
-				type="button"
-				class={`arc-btn ${settings.mode === "cpu" ? "tone-blue" : "arc-btn-ghost tone-blue"}`}
-				aria-pressed={settings.mode === "cpu"}
-				onclick={() => settings.mode !== "cpu" && newGame({ mode: "cpu" })}
-			>
-				<Cpu size={14} strokeWidth={2.5} /> vs CPU
-			</button>
-			<button
-				type="button"
-				class={`arc-btn ${settings.mode === "local" ? "tone-blue" : "arc-btn-ghost tone-blue"}`}
-				aria-pressed={settings.mode === "local"}
-				onclick={() => settings.mode !== "local" && newGame({ mode: "local" })}
-			>
-				<Users size={14} strokeWidth={2.5} /> 2 Players
-			</button>
-			<button
-				type="button"
-				class={`arc-btn ${online ? "tone-blue" : "arc-btn-ghost tone-blue"}`}
-				aria-pressed={online}
-				onclick={() => !online && newGame({ mode: "online" })}
-			>
-				<Globe size={14} strokeWidth={2.5} /> Online
-			</button>
-		</div>
+	{#snippet overlay()}
 		{#if settings.mode === "cpu"}
-			<div class="flex gap-2" role="group" aria-label="CPU level">
-				{#each ["easy", "hard"] as const as level (level)}
-					<button
-						type="button"
-						class={`arc-btn px-3 ${settings.level === level ? "tone-violet" : "arc-btn-ghost tone-violet"}`}
-						aria-pressed={settings.level === level}
-						onclick={() => settings.level !== level && newGame({ level })}
-					>
-						{level}
-					</button>
-				{/each}
+			<CoinGate coin={slot} fee={stakes.fee} prize={`Win ${stakes.prize}`} tone="tone-blue" />
+		{/if}
+		{#if handoff}
+			<!-- Hides everything until the other player has the screen. -->
+			<div class="absolute inset-0 z-40 grid place-items-center bg-ink p-3" data-handoff>
+				<div class="arc-panel tone-blue animate-pop-in w-full max-w-xs p-5 text-center">
+					<h2 class="arc-title text-xl text-(--tone)">Pass to {nameOf(handoff.to)}</h2>
+					<button type="button" class="arc-btn tone-yellow mt-5" onclick={takeOver}>Ready</button>
+				</div>
 			</div>
 		{/if}
-		<button type="button" class="arc-btn tone-yellow" onclick={() => newGame()} disabled={online && !room.code}>
-			<RotateCcw size={14} strokeWidth={2.5} /> New game
-		</button>
-		</fieldset>
-		{#if online}
-			<RoomPanel room={room} {inMatch} />
+		{#if result}
+			<ResultCard {...result} coin={slot} fee={stakes.fee} bonus={onlineBonus} delay={1500} onagain={() => newGame(undefined, true)} />
 		{/if}
-		<HowToPlay>
-			<p>Pick a ship, then click where its front goes. Click a placed ship to move it. Then take turns firing: sink the whole fleet to win.</p>
-			<p>Keys: R rotates.</p>
-		</HowToPlay>
-	</section>
-</main>
+	{/snippet}
+
+	{#snippet controls()}
+		<VersusOptions
+			mode={settings.mode}
+			modes={Object.values(OPPONENTS)}
+			onmode={(mode) => newGame({ mode })}
+			level={settings.level}
+			onlevel={(level) => newGame({ level })}
+			onnew={() => newGame()}
+			{room}
+			{inMatch}
+		/>
+	{/snippet}
+
+	{#snippet rules()}
+		<p>Pick a ship, then click where its front goes. Click a placed ship to move it. Then take turns firing: sink the whole fleet to win.</p>
+		<p>Keys: R turns the ship.</p>
+	{/snippet}
+</GameFrame>
+
+<style>
+	/* One sea over the other when there is little room: the enemy's to fire at, then your own, smaller. */
+	.seas {
+		--sea: var(--board);
+		display: grid;
+		gap: 0.75rem;
+		justify-items: center;
+		width: 100%;
+	}
+
+	.mine,
+	.theirs {
+		display: grid;
+		gap: 0.75rem;
+	}
+
+	.battle .theirs {
+		order: 1;
+	}
+
+	.battle .pass {
+		order: 2;
+	}
+
+	.battle .mine {
+		--sea: 11.5rem;
+		order: 3;
+		grid-auto-flow: column;
+		align-items: center;
+		column-gap: 1.25rem;
+	}
+
+	.battle .mine .fleet {
+		display: grid;
+		gap: 0.75rem;
+	}
+
+	.fleet {
+		display: flex;
+		justify-content: space-between;
+	}
+
+	.dock {
+		display: grid;
+		gap: 0.75rem;
+		width: var(--sea);
+	}
+
+	/* Side by side, under the plates of whoever's they are. */
+	@container (width >= 40rem) {
+		.seas {
+			--sea: min((min(100cqw, 64rem) - 5rem) / 2, var(--board) - 1.5rem);
+			grid-template-columns: 1fr 1fr;
+			align-items: center;
+		}
+
+		.battle .mine {
+			--sea: inherit;
+			order: 0;
+			grid-auto-flow: row;
+		}
+
+		.battle .mine .fleet {
+			display: flex;
+		}
+
+		.battle .pass {
+			grid-column: 1 / -1;
+		}
+	}
+</style>

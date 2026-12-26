@@ -2,8 +2,8 @@
 	import { onDestroy, onMount, untrack } from "svelte"
 	import { get } from "svelte/store"
 	import { Hand } from "./components"
-	import { DebugPanel, Token } from "../components"
-	import { createBlackjackStore, handValue, outcomeMessage, isTenValue, type GameRules, type GameState, type Outcome } from "./lib/util"
+	import { DebugPanel, GameFrame, StakePicker, Stats, Token } from "../components"
+	import { createBlackjackStore, handValue, isTenValue, type GameRules, type GameState, type Outcome } from "./lib/util"
 	import { HandCoins } from "@lucide/svelte"
 	import { balance, tokens as wallet, earn, spend, TOP_UP_TO, topUpIfLow } from "#lib/wallet.ts";
 	import { playerName } from "#lib/profile.ts";
@@ -31,16 +31,6 @@
 
 	const stateStore = bj.state
 	const rulesStore = bj.rules
-	const playerHandValues = bj.playerHandValues
-	/** Before a deal, a player who has run low is topped up for free (nothing is on the table yet). */
-	const topUpBeforeDeal = (): boolean => {
-		if (!topUpIfLow()) return false
-		afterTokensChange()
-		bet = Math.min(bet, TOP_UP_TO, MAX_TOTAL_BET)
-		shimmerTokens()
-		return true
-	}
-
 	let rules = $state<GameRules>(get(rulesStore))
 
 	let tokens = $state(1000)
@@ -51,12 +41,10 @@
 	let gs = $state<GameState>(get(stateStore))
 	let roundId = $state(0)
 
-	let lastPayout = $state(0)
-
-	let tokenShimmerId = $state(0)
-	let betShimmerId = $state(0)
-	let tokenDeltaTextId = $state(0)
-	let lastTokenDelta = $state(0)
+	/** What the last round won (or lost), in tokens. */
+	let gain = $state(0)
+	/** Something to say in place of the usual status. */
+	let note = $state("")
 	let blackjackWinStreak = $state(0)
 	let doubledThisRound = $state(false)
 	let stoodOn17ThisRound = $state(false)
@@ -67,15 +55,6 @@
 		if (tokens < 500) markAchievementProgress("blackjack-dipped-below-500")
 		if (tokens >= 1500 && readAchievementProgress("blackjack-dipped-below-500", false)) unlockAchievement("blackjack-comeback-kid")
 		unlockBlackjackTokenAchievements(tokens)
-	}
-
-	const shimmerTokens = () => {
-		tokenShimmerId++
-		tokenDeltaTextId++
-	}
-
-	const shimmerBet = () => {
-		betShimmerId++
 	}
 
 	let dealerToken = 0
@@ -136,15 +115,11 @@
 		tokens >= add)
 
 	const startRound = () => {
-		if (!canDeal) return
+		if (!canDeal || !(bet >= 1)) return
 		dealerToken++
+		note = ""
 
-		if (topUpBeforeDeal()) {
-			gs = { ...gs, message: `Running low, so you've been topped up to ${TOP_UP_TO} tokens` }
-			return
-		}
-
-		const b = clamp(bet, 1, Math.min(MAX_TOTAL_BET, tokens))
+		const b = clamp(Math.floor(bet), 1, Math.min(MAX_TOTAL_BET, tokens))
 		bet = b
 		if (!spend(b, "Blackjack bet")) return
 		afterTokensChange()
@@ -153,8 +128,7 @@
 		settled = false
 		doubledThisRound = false
 		stoodOn17ThisRound = false
-		lastPayout = 0
-		lastTokenDelta = 0
+		gain = 0
 		roundId++
 
 		bj.dispatch({ type: "deal" })
@@ -166,8 +140,7 @@
 
 		bets = []
 		settled = false
-		lastPayout = 0
-		lastTokenDelta = 0
+		gain = 0
 	}
 
 	const doHit = () => {
@@ -220,11 +193,7 @@
 		else if (outcome === "player_blackjack") payout = Math.floor(totalBet * 2.5)
 		else if (outcome === "player_win" || outcome === "dealer_bust") payout = totalBet * 2
 
-		lastPayout = payout - totalBet
-		lastTokenDelta = lastPayout
-
-		shimmerTokens()
-		shimmerBet()
+		gain = payout - totalBet
 
 		if (outcome === "player_blackjack") unlockAchievement("blackjack-natural")
 		if (outcome === "push") unlockAchievement("blackjack-push-it")
@@ -245,18 +214,18 @@
 
 	let maxBet = $derived(Math.min(MAX_TOTAL_BET, tokens))
 
-	const setBetSafe = (n: number) => {
-		const next = clamp(Math.floor(n || 0), 1, Math.max(1, maxBet))
-		if (next !== bet) bet = next
-	}
-
-	const bumpBet = (delta: number) => {
-		setBetSafe(bet + delta)
-	}
-
-	const onBetBlur = () => {
-		setBetSafe(bet)
-	}
+	// Between rounds nothing is on the table: a player who has run low is topped up, and a bet they can no
+	// longer cover comes down to what they have.
+	$effect(() => {
+		void tokens
+		if (!canDeal) return
+		untrack(() => {
+			if (!topUpIfLow()) return
+			note = `Topped up to ${TOP_UP_TO} tokens`
+			afterTokensChange()
+		})
+		if (bet > maxBet) bet = maxBet
+	})
 
 	let reqRoundPlaying = $derived(canPlay)
 	let reqTwoCards = $derived(cur.length === 2)
@@ -288,7 +257,16 @@
 	}
 
 	const outcomeTone = (o: Outcome) =>
-		o === "push" ? "tone-violet" : o.startsWith("player") || o === "dealer_bust" ? "tone-lime" : "tone-red"
+		o === "push" ? "tone-cyan" : o.startsWith("player") || o === "dealer_bust" ? "tone-lime" : "tone-red"
+
+	/** The hands on the table: an empty one to bet on before the first deal. */
+	const hands = $derived(gs.playerHands.length ? gs.playerHands : [[]])
+	const status = $derived.by(() => {
+		if (note) return note
+		if (gs.round === "dealer") return "Dealer's turn…"
+		if (gs.round === "playing") return hands.length > 1 ? `Hand ${gs.activeHand + 1} of ${hands.length}` : "Your move"
+		return "Place your bet"
+	})
 </script>
 
 {#if debug.on}
@@ -307,255 +285,141 @@
 	/>
 {/if}
 
-<main class="min-h-screen px-4 pt-28 pb-16 sm:px-5 md:pt-14">
-	<header class="mb-8 text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Cards &amp; tokens</p>
-		<h1 class="arc-title tone-orange mt-4 text-3xl sm:text-5xl">Blackjack</h1>
-	</header>
+<GameFrame game="blackjack" kicker="Cards & tokens" flush>
+	{#snippet top()}
+		<Stats
+			stats={[
+				{ label: "Tokens", value: tokens.toLocaleString("en-US"), tone: "tone-yellow", icon: Token },
+				{ label: "Bet", value: (canDeal ? bet || 0 : totalBet).toLocaleString("en-US"), icon: HandCoins }
+			]}
+			{status}
+		/>
+	{/snippet}
 
-	<div class="mx-auto w-full max-w-xl space-y-5">
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<p class="flex h-[2lh] min-w-0 flex-1 items-center text-2xl leading-tight text-phosphor">
-				{#if gs.round === "dealer"}
-					<span>Dealer playing</span><span class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
-				{:else}
-					&gt; {gs.message}
-				{/if}
-			</p>
+	<div class="table arc-felt">
+		<div class="shoe" aria-hidden="true"><span></span><span></span><span></span></div>
 
-			<div class="flex items-center gap-2">
-				<div class="relative flex items-center">
-					{#key tokenShimmerId}
-						<div class={`tokenShimmer arc-chip tone-yellow ${lastTokenDelta >= 0 ? "win" : "lose"}`}>
-							<Token size={12} class="fill-current" /> Bankroll: {tokens}
-						</div>
-					{/key}
+		<Hand title="Dealer" cards={gs.dealer} hideHole={gs.round === "playing"} {roundId} seat={1} />
 
-					{#if gs.round === "done" && lastTokenDelta !== 0}
-						{#key tokenDeltaTextId}
-							<div class={`tokenDelta payoutPop absolute -top-4 -right-2 ${lastTokenDelta > 0 ? "pos" : "neg"}`}>
-								{lastTokenDelta > 0 ? "+" : "-"}{Math.abs(lastTokenDelta)}
-							</div>
-						{/key}
-					{/if}
-				</div>
-
-				{#key betShimmerId}
-					<div class="tokenShimmer neutral arc-chip tone-orange">
-						<HandCoins size={12} strokeWidth={2.5} /> Bet: {bet}
-					</div>
-				{/key}
-			</div>
+		<div class="middle">
+			{#if gs.outcome}
+				<p class={`arc-title animate-pop-in text-lg sm:text-2xl ${outcomeTone(gs.outcome)}`} role="status" data-outcome={gs.outcome}>
+					{gs.message}
+					{#if gain}<span class="ml-2 whitespace-nowrap">{gain > 0 ? "+" : "-"}{Math.abs(gain).toLocaleString("en-US")}</span>{/if}
+				</p>
+			{:else}
+				<!-- Printed on the felt, as on a real table. -->
+				<svg viewBox="0 0 400 56" class="h-full max-w-full" aria-hidden="true">
+					<path id="felt-arc" d="M10 16Q200 66 390 16" fill="none" />
+					<path d="M10 28Q200 78 390 28" fill="none" stroke="rgb(255 255 255 / 0.16)" stroke-width="2" />
+					<text class="font-pixel" fill="rgb(255 255 255 / 0.3)" font-size="9" letter-spacing="1" text-anchor="middle" style="font-size-adjust:none">
+						<textPath href="#felt-arc" startOffset="50%">DEALER DRAWS TO 16, STANDS ON 17</textPath>
+					</text>
+				</svg>
+			{/if}
 		</div>
 
-		{#if gs.outcome}
-			<div class={`arc-panel animate-pop-in p-4 text-center ${outcomeTone(gs.outcome)}`}>
-				<h2 class="arc-title text-lg text-(--tone) sm:text-2xl">{outcomeMessage(gs.outcome)}</h2>
-			</div>
-		{/if}
-
-		{#if canDeal}
-			<div class="arc-panel tone-orange space-y-4 p-4">
-				<div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-					<button class="arc-btn arc-btn-ghost tone-red px-2.5" onclick={() => bumpBet(-5)} disabled={!canDeal} aria-label="Decrease bet by 5">-5</button>
-					<button class="arc-btn arc-btn-ghost tone-red px-2.5" onclick={() => bumpBet(-1)} disabled={!canDeal} aria-label="Decrease bet by 1">-1</button>
-					<div class="relative min-w-20 flex-1">
-						<input
-							type="number"
-							inputmode="numeric"
-							min="1"
-							max={maxBet}
-							step="1"
-							bind:value={bet}
-							onblur={onBetBlur}
-							class="arc-input tone-orange w-full px-3 py-1 pr-8 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-							disabled={!canDeal}
-							aria-label="Bet amount"
-						/>
-						<div class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-neon-yellow">
-							<Token size={16} class="fill-current" />
-						</div>
-					</div>
-					<button class="arc-btn arc-btn-ghost tone-lime px-2.5" onclick={() => bumpBet(1)} disabled={!canDeal} aria-label="Increase bet by 1">+1</button>
-					<button class="arc-btn arc-btn-ghost tone-lime px-2.5" onclick={() => bumpBet(5)} disabled={!canDeal} aria-label="Increase bet by 5">+5</button>
-					<button class="arc-btn tone-yellow w-full sm:w-auto" onclick={startRound} disabled={!canDeal}>Deal</button>
-				</div>
-
-				<div class="flex flex-wrap items-center justify-between gap-3">
-					<div class="flex flex-wrap gap-2">
-						<button class="arc-btn arc-btn-ghost tone-violet px-3 py-2" onclick={() => setBetSafe(1)} disabled={!canDeal}>Min</button>
-						<button class="arc-btn arc-btn-ghost tone-violet px-3 py-2" onclick={() => setBetSafe(Math.floor(maxBet / 2))} disabled={!canDeal}>Half</button>
-						<button class="arc-btn arc-btn-ghost tone-violet px-3 py-2" onclick={() => setBetSafe(maxBet)} disabled={!canDeal}>Max</button>
-					</div>
-
-					<p class="flex items-center gap-1.5 text-lg leading-none text-dim">
-						Max bet <Token size={13} class="fill-neon-yellow" /><span class="text-neon-yellow">{maxBet}</span>
-					</p>
-				</div>
-			</div>
-		{/if}
-
-		<div class="grid gap-5">
-			<Hand title="Dealer" cards={gs.dealer} hideHole={gs.round === "playing"} roundId={roundId} seat={1} />
-
-			{#each gs.playerHands as h, i (i)}
+		<div class="hands">
+			{#each hands as h, i (i)}
 				<Hand
-					title={($playerName || "You") + (gs.playerHands.length > 1 ? ` · hand ${i + 1}` : "")}
+					title={hands.length > 1 ? `Hand ${i + 1}` : $playerName || "You"}
 					cards={h}
-					roundId={roundId}
+					{roundId}
+					split={hands.length > 1}
 					active={gs.round === "playing" && i === gs.activeHand}
-					shake={$playerHandValues[i]?.busted ?? false}
-					sparkle={gs.round === "done" && gs.outcome === "player_blackjack" && i === 0}
 					stake={stakeOn(i)}
 					stakeResult={gs.round === "done" ? stakeResult : null}
 				/>
 			{/each}
 		</div>
-
-		<div class="grid grid-cols-3 gap-3" class:grid-cols-4={canSplit}>
-			<button class="arc-btn tone-lime" onclick={doHit} disabled={!canHit}>Hit</button>
-			<button class="arc-btn tone-red" onclick={doStand} disabled={!canStand}>Stand</button>
-			<button class="arc-btn tone-yellow" onclick={doDouble} disabled={!canDouble}>Double</button>
-			{#if canSplit}
-				<button class="arc-btn tone-cyan" onclick={doSplit}>Split</button>
-			{/if}
-		</div>
 	</div>
-</main>
+
+	{#snippet controls()}
+		{#if canDeal}
+			<StakePicker bind:amount={bet} max={maxBet}>
+				<button type="button" class="arc-btn tone-yellow h-10 grow basis-24 py-0" onclick={startRound} disabled={!(bet >= 1)}>Deal</button>
+			</StakePicker>
+		{:else}
+			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+				<button type="button" class="arc-btn tone-lime h-10 py-0" onclick={doHit} disabled={!canHit}>Hit</button>
+				<button type="button" class="arc-btn tone-red h-10 py-0" onclick={doStand} disabled={!canStand}>Stand</button>
+				<button type="button" class="arc-btn tone-yellow h-10 py-0" onclick={doDouble} disabled={!canDouble}>Double</button>
+				<button type="button" class="arc-btn tone-cyan h-10 py-0" onclick={doSplit} disabled={!canSplit}>Split</button>
+			</div>
+		{/if}
+	{/snippet}
+
+	{#snippet rules()}
+		<p>Get closer to 21 than the dealer without going over. Faces count 10, an ace 1 or 11.</p>
+		<p>Double: twice the bet for one last card · Split: play a pair as two hands</p>
+	{/snippet}
+</GameFrame>
 
 <style>
-	.tokenShimmer {
+	.table {
+		--size: clamp(3.75rem, 0.19 * var(--board), 6.5rem);
 		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: space-between;
+		gap: 0.5rem;
+		width: 100%;
+		/* Enough for a split, whose totals go under the cards, so that the table does not grow. */
+		min-height: max(0.9 * var(--board), 2.8 * var(--size) + 9.75rem);
+		padding: 1rem 0.75rem;
 		overflow: hidden;
-		isolation: isolate;
 	}
 
-	.tokenShimmer::after {
-		content: "";
+	.middle {
+		display: grid;
+		place-items: center;
+		height: 4rem;
+		text-align: center;
+	}
+
+	/* Side by side, but no more than two across a narrow table. */
+	.hands {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+	}
+
+	.hands > :global(*) {
+		flex: 1 1 40%;
+	}
+
+	@container (width >= 40rem) {
+		.hands > :global(*) {
+			flex-basis: 8rem;
+		}
+	}
+
+	/* Where the cards come from. */
+	.shoe {
+		position: absolute;
+		top: 1rem;
+		right: 1rem;
+	}
+
+	.shoe span {
 		position: absolute;
 		top: 0;
-		bottom: 0;
-		left: -80%;
-		width: 60%;
-		background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.22) 50%, transparent 100%);
-		pointer-events: none;
-		animation: shimmerSweep 900ms ease-out 1;
-	}
-
-	.tokenShimmer.win::after {
-		background: linear-gradient(110deg, transparent 0%, rgba(52, 211, 153, 0.35) 50%, transparent 100%);
-	}
-
-	.tokenShimmer.lose::after {
-		background: linear-gradient(110deg, transparent 0%, rgba(244, 63, 94, 0.35) 50%, transparent 100%);
-	}
-
-	.tokenShimmer.neutral::after {
-		background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.18) 50%, transparent 100%);
-	}
-
-	@keyframes shimmerSweep {
-		0% {
-			left: -80%;
-		}
-		100% {
-			left: 120%;
-		}
-	}
-
-	.tokenDelta {
-		font-family: var(--font-pixel);
-		font-size: 0.55rem;
-		line-height: 1;
-		padding: 3px 5px;
+		right: 0;
+		width: calc(0.62 * var(--size));
+		height: calc(0.87 * var(--size));
 		border: 2px solid #000;
-		background: var(--color-ink);
+		background: var(--color-neon-orange);
 	}
 
-	.tokenDelta.pos {
-		color: var(--color-neon-lime);
-	}
-	.tokenDelta.neg {
-		color: var(--color-neon-red);
+	.shoe span:nth-child(2) {
+		translate: -3px 3px;
 	}
 
-	@keyframes tokenDeltaPop {
-		0% {
-			transform: translateY(6px) scale(0.9);
-			opacity: 0;
-		}
-		45% {
-			transform: translateY(0) scale(1.05);
-			opacity: 1;
-		}
-		100% {
-			transform: translateY(-2px) scale(1);
-			opacity: 1;
-		}
-	}
-	.tokenDelta {
-		animation: tokenDeltaPop 320ms ease-out 1;
-	}
-
-	@keyframes enableTick {
-		0% {
-			box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
-		}
-		40% {
-			box-shadow: 0 0 0 7px rgba(255, 255, 255, 0.18);
-		}
-		100% {
-			box-shadow: 0 0 0 14px rgba(255, 255, 255, 0);
-		}
-	}
-	.enableTick {
-		animation: enableTick 360ms ease-out 1;
-	}
-
-	@keyframes payoutPop {
-		0% {
-			transform: translateY(4px) scale(0.95);
-			opacity: 0;
-		}
-		35% {
-			transform: translateY(0) scale(1.05);
-			opacity: 1;
-		}
-		100% {
-			transform: translateY(-2px) scale(1);
-			opacity: 1;
-		}
-	}
-	.payoutPop {
-		animation: payoutPop 320ms ease-out 1;
-	}
-
-	.dots {
-		display: inline-flex;
-		width: 1.2em;
-		justify-content: flex-start;
-	}
-	.dots span {
-		opacity: 0;
-	}
-	@keyframes dot {
-		0% {
-			opacity: 0;
-		}
-		20% {
-			opacity: 1;
-		}
-		100% {
-			opacity: 0;
-		}
-	}
-	.dots span:nth-child(1) {
-		animation: dot 900ms infinite;
-	}
-	.dots span:nth-child(2) {
-		animation: dot 900ms infinite 150ms;
-	}
-	.dots span:nth-child(3) {
-		animation: dot 900ms infinite 300ms;
+	.shoe span:nth-child(3) {
+		translate: -6px 6px;
+		background:
+			repeating-conic-gradient(var(--color-ink) 0 25%, var(--color-neon-orange) 0 50%) 0 0 / 8px 8px content-box,
+			var(--color-neon-orange);
+		padding: 4px;
 	}
 </style>

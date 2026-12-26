@@ -55,12 +55,7 @@ export const DEFAULT_RULES: GameRules = {
 	maxDealTries: 20
 }
 
-const SUIT_TO_CHAR: Record<Suit, string> = { S: "♠", H: "♥", D: "♦", C: "♣" }
 const FACE_VALUE: Partial<Record<Rank, number>> = { J: 10, Q: 10, K: 10 }
-
-export const formatCard = (c: Card): string => {
-	return `${c.rank} ${SUIT_TO_CHAR[c.suit]}`
-}
 
 export const newDeck = (): Card[] => {
 	const d: Card[] = []
@@ -339,20 +334,6 @@ export const doubleDown = (gs: GameState, rules: GameRules, rng: Rng = Math.rand
 
 export const resetShoe = (_: GameState, rules: GameRules, rng: Rng = Math.random): GameState => {
 	return initGame(rules, rng)
-}
-
-const OUTCOME_MESSAGE: Record<Outcome, string> = {
-	player_blackjack: "You win",
-	dealer_blackjack: "Dealer wins",
-	player_bust: "Dealer wins",
-	dealer_bust: "You win",
-	player_win: "You win",
-	dealer_win: "Dealer wins",
-	push: "Push"
-}
-
-export const outcomeMessage = (o: Outcome | null): string => {
-	return o ? OUTCOME_MESSAGE[o] : ""
 }
 
 // ---------- Reducer + Store ----------

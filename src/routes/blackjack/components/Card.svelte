@@ -2,8 +2,9 @@
 	import { untrack } from "svelte"
 	import { cubicOut } from "svelte/easing"
 	import type { Card } from "../lib/util"
-	import { formatCard } from "../lib/util"
+	import { PlayingCard } from "../../components"
 
+	/** One card on the table, `--card` wide: dealt from the shoe, then turned over. */
 	interface Props {
 		card: Card;
 		faceDown?: boolean;
@@ -13,9 +14,6 @@
 	}
 
 	let { card, faceDown = false, roundId = 0, delay = 0 }: Props = $props();
-
-	const [rank, suit] = $derived(formatCard(card).split(" "))
-	const red = $derived(card.suit === "H" || card.suit === "D")
 
 	const still = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 	const FLIGHT = 420
@@ -73,33 +71,24 @@
 	})
 </script>
 
-<div in:deal={{ delay: still ? 0 : delay }} class="cardWrap h-20 w-14 [perspective:700px] sm:h-24 sm:w-16" class:canHoverFlip={revealed && !lifting}>
+<div in:deal={{ delay: still ? 0 : delay }} class="cardWrap [perspective:700px]">
 	<div class="cardLift relative h-full w-full [transform-style:preserve-3d]" class:lifting>
 		<div class="cardInner relative h-full w-full [transform-style:preserve-3d]" class:revealed>
 			<!-- The card's edge, seen side-on halfway through a flip. -->
 			<div class="absolute inset-y-0 left-1/2 -ml-[3px] w-[6px] border-y-2 border-black bg-[#d8cfb4] [transform:rotateY(90deg)]"></div>
 
-			<div
-				class="absolute inset-0 grid place-items-center border-2 border-black bg-neon-orange p-1 shadow-[3px_3px_0_#000] [backface-visibility:hidden] [transform:translateZ(3px)]"
-			>
-				<div class="h-full w-full border-2 border-ink/60 bg-[repeating-conic-gradient(var(--color-ink)_0_25%,transparent_0_50%)] bg-[length:8px_8px] opacity-80"></div>
-			</div>
-
-			<div
-				class={`absolute inset-0 border-2 border-black bg-[#f4efe1] shadow-[3px_3px_0_#000,inset_-3px_-3px_0_rgb(0_0_0/0.12)] select-none [transform:rotateY(180deg)_translateZ(3px)] [backface-visibility:hidden]
-					${red ? "text-[#e0234e]" : "text-ink"}`}
-			>
-				<span class="absolute top-1 left-1 font-pixel text-[0.6rem] leading-none sm:text-xs">{rank}</span>
-				<span class="absolute inset-0 grid place-items-center text-4xl leading-none sm:text-5xl">{suit}</span>
-				<span class="absolute right-1 bottom-1 rotate-180 font-pixel text-[0.6rem] leading-none sm:text-xs">{rank}</span>
-				<span class="hidden">{formatCard(card)}</span>
-			</div>
+			<div class="absolute inset-0 [backface-visibility:hidden] [transform:translateZ(3px)]" aria-hidden={revealed}><PlayingCard card={null} /></div>
+			<div class="absolute inset-0 [transform:rotateY(180deg)_translateZ(3px)] [backface-visibility:hidden]" aria-hidden={!revealed}><PlayingCard card={card.rank + card.suit} /></div>
 		</div>
 	</div>
 </div>
 
 <style>
 	.cardWrap {
+		width: 1em;
+		height: 1.4em;
+		font-size: var(--card);
+		font-size-adjust: none;
 		transform-style: preserve-3d;
 	}
 
@@ -126,10 +115,6 @@
 
 	.cardLift.lifting {
 		animation: lift 500ms ease-in-out 1;
-	}
-
-	.cardWrap.canHoverFlip:hover .cardInner {
-		transform: rotateY(180deg) rotateX(8deg) rotateZ(-3deg) translateZ(8px);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

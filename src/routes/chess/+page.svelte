@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte"
-	import { Cpu, Globe, RotateCcw, Users } from "@lucide/svelte"
 	import {
 		SIZE,
 		kingSquare,
@@ -24,7 +23,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Board8, Token, CoinGate, DebugPanel, HowToPlay, RoomPanel } from "../components"
+	import { Board8, CoinGate, DebugPanel, GameFrame, OPPONENTS, Players, ResultCard, VersusOptions } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { playerName } from "#lib/profile.ts"
@@ -36,7 +35,8 @@
 	const SETTINGS_KEY = STORAGE_KEYS.games.chess.settings
 	const CPU_DELAY_MS = 500
 	const SIDE_NAME = ["White", "Black"] as const
-	const GLYPH: Record<Kind, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
+	/** \uFE0E keeps phones from drawing the pawn as an emoji. */
+	const GLYPH: Record<Kind, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟\uFE0E" }
 	const VALUE: Record<Kind, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 	const START: Record<Kind, number> = { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1 }
 	const KINDS: Kind[] = ["q", "r", "b", "n", "p"]
@@ -352,11 +352,29 @@
 		})
 	})
 
+	const seats = $derived(
+		(settings.mode === "local" ? ([0, 1] as const) : [me, other(me)]).map((s) => ({
+			id: s,
+			name: cardName(s),
+			tag: SIDE_NAME[s],
+			tone: toneOf(s),
+			active: !over && game.turn === s && !(online && !room.full),
+			out: over && winner !== s && winner !== "draw"
+		}))
+	)
+
+	/** The move list, kept scrolled to the latest move. */
+	let moveList = $state<HTMLOListElement>()
+	$effect(() => {
+		void history.length
+		if (moveList) moveList.scrollLeft = moveList.scrollWidth
+	})
+
 	const status = $derived.by(() => {
 		if (online && !room.code) return "Create or join a room"
 		if (online && !room.full) return "Waiting for opponent…"
 		if (forfeited !== null) return forfeited === me ? "You resigned" : `${nameOf(forfeited)} resigned`
-		if (winner === "draw") return `Draw — ${END_LINE[game.end ?? "stalemate"].toLowerCase().replace(/\.$/, "")}`
+		if (winner === "draw") return "It's a draw"
 		if (winner !== null) return settings.mode === "local" ? `Checkmate — ${SIDE_NAME[winner]} wins!` : winner === me ? "Checkmate — you win!" : `Checkmate — ${nameOf(winner)} wins`
 		if (cpuTurn) return game.check ? "Check! CPU is thinking…" : "CPU is thinking…"
 		if (promoting) return "Promote your pawn"
@@ -419,191 +437,116 @@
 	</DebugPanel>
 {/if}
 
-<main class="@container min-h-screen overflow-x-clip px-3 pt-28 pb-16 sm:px-5 md:pt-14">
-	<header class="mb-6 text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {online && room.code ? `Room ${room.code}` : "Check & mate"}</p>
-		<h1 class="arc-title tone-violet mt-4 text-3xl sm:text-5xl">Chess</h1>
-	</header>
-
-	{#snippet playerCard(s: Side)}
-		{@const active = !over && game.turn === s && !(online && !room.full)}
-		{@const t = taken[s]!}
-		<div
-			class={`arc-panel flex items-center gap-3 p-2.5 transition-opacity @versus:w-44 @versus:flex-col @versus:p-4 @versus:text-center ${toneOf(s)} ${over && winner !== s && winner !== "draw" ? "opacity-50" : ""}`}
-			data-player={s}
-		>
-			<span
-				class="grid size-8 shrink-0 place-items-center rounded-full border-2 border-black text-xl leading-none @versus:size-11 @versus:text-3xl"
-				style={`background:${hex(CHESS_COLORS[s])};color:${hex(CHESS_COLORS[other(s)])};`}
-				aria-hidden="true">♚</span
-			>
-			<div class="min-w-0 flex-1 @versus:w-full">
-				<span class="font-pixel-label block text-[0.5rem] text-(--tone)">{SIDE_NAME[s]}</span>
-				<span class="block truncate text-xl leading-tight text-phosphor">{cardName(s)}</span>
-				<span class="block min-h-[1lh] truncate text-lg leading-tight text-dim @versus:whitespace-normal" data-taken={t.kinds.join("")} title="Pieces taken">
-					{t.kinds.map((k) => GLYPH[k]).join("")}{t.lead > 0 ? ` +${t.lead}` : ""}
-				</span>
-			</div>
-			<span class={`arc-chip ${active ? "animate-blink" : "opacity-0"} @max-versus:hidden`} aria-hidden={!active}>▶ {active && game.check ? "Check" : "Turn"}</span>
-		</div>
+<GameFrame game="chess" kicker={online && room.code ? `Room ${room.code}` : "Check & mate"} moreRows={online ? 2 : 1}>
+	{#snippet top()}
+		<Players {seats} {status}>
+			{#snippet emblem(seat)}
+				<span
+					class="grid size-7 place-items-center rounded-full border-2 border-black text-lg leading-none"
+					style={`background:${hex(CHESS_COLORS[seat.id])};color:${hex(CHESS_COLORS[other(seat.id)])};`}>♚</span
+				>
+			{/snippet}
+			{#snippet note(seat)}
+				{@const t = taken[seat.id]!}
+				{#if t.kinds.length}
+					<span class="flex min-w-0 gap-1 font-crt text-base leading-none tracking-normal text-dim" data-taken={t.kinds.join("")} title="Pieces taken">
+						<span class="truncate pr-0.5 tracking-[-3px] @min-[30rem]:tracking-[-1px]">{t.kinds.map((k) => GLYPH[k]).join("")}</span>
+						{#if t.lead > 0}<span>+{t.lead}</span>{/if}
+					</span>
+				{:else}
+					<span>{seat.tag}</span>
+				{/if}
+			{/snippet}
+		</Players>
 	{/snippet}
 
-	<p class="mx-auto mb-4 grid h-[2lh] max-w-xl place-items-center text-center text-2xl leading-tight text-phosphor" aria-live="polite">
-		<span class="line-clamp-2">&gt; {status}</span>
-	</p>
+	<Board8
+		theme="chess"
+		labels
+		{flipped}
+		clickable={(r, c) => myTurn && !promoting && (movable.has(`${r}:${c}`) || targets.has(`${r}:${c}`))}
+		{onCell}
+		{targets}
+		{trail}
+		selected={promoting ? keyOf(promoting.to) : picked ? keyOf(picked) : null}
+		danger={checked ? keyOf(checked) : null}
+		load={loadScene}
+		{scene}
+		{peer}
+		onAim={(x, y) => online && !over && room.aim(x, y)}
+		onUnaim={() => room.unaim()}
+	>
+		{#snippet piece(key)}
+			{@const [r, c] = key.split(":").map(Number)}
+			{@const p = game.board[r!]![c!]}
+			{#if p}
+				<span
+					class="relative text-[length:calc(var(--board)*0.08)] leading-none"
+					style={`color:${hex(CHESS_COLORS[p.side])};-webkit-text-stroke:3px ${p.side ? "#d8cdf5" : "#000"};paint-order:stroke;`}
+					data-piece={`${p.side}${p.kind}`}>{GLYPH[p.kind]}</span
+				>
+			{/if}
+		{/snippet}
+	</Board8>
 
-	<div class="mx-auto grid max-w-[34rem] items-center gap-3 @versus:max-w-5xl @versus:grid-cols-[1fr_auto_1fr] @versus:gap-6">
-		<div class="@versus:order-1 @versus:justify-self-end">{@render playerCard(settings.mode === "local" ? 1 : other(me))}</div>
-		<div class="justify-self-center @versus:order-2">
-			<Board8
-				theme="chess"
-				labels
-				{flipped}
-				clickable={(r, c) => myTurn && !promoting && (movable.has(`${r}:${c}`) || targets.has(`${r}:${c}`))}
-				{onCell}
-				{targets}
-				{trail}
-				selected={promoting ? keyOf(promoting.to) : picked ? keyOf(picked) : null}
-				danger={checked ? keyOf(checked) : null}
-				load={loadScene}
-				{scene}
-				{peer}
-				onAim={(x, y) => online && !over && room.aim(x, y)}
-				onUnaim={() => room.unaim()}
-			>
-				{#snippet piece(key)}
-					{@const [r, c] = key.split(":").map(Number)}
-					{@const p = game.board[r!]![c!]}
-					{#if p}
-						<span
-							class="relative text-[min(8vw,2.6rem)] leading-none"
-							style={`color:${hex(CHESS_COLORS[p.side])};-webkit-text-stroke:1.5px ${p.side ? "#d8cdf5" : "#000"};`}
-							data-piece={`${p.side}${p.kind}`}>{GLYPH[p.kind]}</span
-						>
-					{/if}
-				{/snippet}
-
-				{#if promoting}
-					<div class="absolute inset-0 z-30 grid place-items-center p-4">
-						<div class="absolute inset-0 bg-ink/55"></div>
-						<div class={`arc-panel animate-pop-in relative p-4 text-center ${toneOf(game.turn)}`} role="dialog" aria-label="Promote to">
-							<p class="font-pixel-label text-[0.55rem] text-(--tone)">Promote to</p>
-							<div class="mt-3 flex gap-2">
-								{#each ["q", "r", "b", "n"] as const as kind (kind)}
-									<button
-										type="button"
-										class="arc-btn arc-btn-ghost size-14 p-0 text-4xl leading-none"
-										style={`color:${hex(CHESS_COLORS[game.turn])};`}
-										aria-label={{ q: "Queen", r: "Rook", b: "Bishop", n: "Knight" }[kind]}
-										data-promo={kind}
-										onclick={() => promote(kind)}>{GLYPH[kind]}</button
-									>
-								{/each}
-							</div>
-							<button type="button" class="mt-3 text-lg text-dim underline" onclick={() => (promoting = null)}>Cancel</button>
-						</div>
+	{#snippet overlay()}
+		{#if promoting}
+			<div class="absolute inset-0 z-30 grid place-items-center p-3">
+				<div class="absolute inset-0 bg-ink/60"></div>
+				<div class={`arc-panel animate-pop-in relative p-4 text-center ${toneOf(game.turn)}`} role="dialog" aria-label="Promote to">
+					<p class="font-pixel-label text-[0.55rem] text-(--tone)">Promote to</p>
+					<div class="mt-3 flex gap-2">
+						{#each ["q", "r", "b", "n"] as const as kind (kind)}
+							<button
+								type="button"
+								class="arc-btn arc-btn-ghost size-14 p-0 text-4xl leading-none"
+								style={`color:${hex(CHESS_COLORS[game.turn])};`}
+								aria-label={{ q: "Queen", r: "Rook", b: "Bishop", n: "Knight" }[kind]}
+								data-promo={kind}
+								onclick={() => promote(kind)}>{GLYPH[kind]}</button
+							>
+						{/each}
 					</div>
-				{/if}
-				{#if settings.mode === "cpu"}
-					<CoinGate {slot} fee={stakes.fee} prize={`Win ${stakes.prize} · a draw pays ${stakes.draw}`} tone="tone-violet" />
-				{/if}
-				{#if result}
-					<div class="result absolute inset-0 z-30 grid place-items-center p-4">
-						<div class="absolute inset-0 bg-ink/55"></div>
-						<div class={`arc-panel animate-pop-in relative w-full max-w-xs p-5 text-center ${result.tone}`}>
-							<h2 class="arc-title text-xl text-(--tone) sm:text-2xl">{result.title}</h2>
-							<p class="mt-3 text-2xl leading-tight text-dim">{result.line}</p>
-							{#if (settings.mode === "cpu" && slot.paid) || onlineBonus}
-								{@const got = settings.mode === "cpu" ? (slot.won ?? 0) : onlineBonus}
-								<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
-									<Token size={14} class="fill-current" /> {got ? `+${got} tokens` : `−${stakes.fee} tokens`}
-								</p>
-							{/if}
-							<button type="button" class="arc-btn tone-yellow mt-5" onclick={() => newGame(undefined, true)}>
-								Play Again{settings.mode === "cpu" && slot.paid ? ` · ${stakes.fee}` : ""}
-							</button>
-						</div>
-					</div>
-				{/if}
-			</Board8>
-		</div>
-		<div class="@versus:order-3 @versus:justify-self-start">{@render playerCard(settings.mode === "local" ? 0 : me)}</div>
-	</div>
+					<button type="button" class="mt-3 text-lg text-dim underline" onclick={() => (promoting = null)}>Cancel</button>
+				</div>
+			</div>
+		{/if}
+		{#if settings.mode === "cpu"}
+			<CoinGate coin={slot} fee={stakes.fee} prize={`Win ${stakes.prize} · draw ${stakes.draw}`} tone="tone-violet" />
+		{/if}
+		{#if result}
+			<ResultCard {...result} coin={slot} fee={stakes.fee} bonus={onlineBonus} onagain={() => newGame(undefined, true)} />
+		{/if}
+	{/snippet}
 
-	{#if history.length}
-		<ol class="mx-auto mt-6 flex max-w-2xl flex-wrap justify-center gap-x-3 gap-y-1 text-lg leading-tight text-dim" aria-label="Moves">
-			{#each { length: Math.ceil(history.length / 2) } as _, i (i)}
+	{#snippet controls()}
+		<ol
+			bind:this={moveList}
+			class="flex h-10 items-center gap-4 overflow-x-auto [scrollbar-width:none] border-2 border-line bg-panel-2 px-3 text-lg leading-none whitespace-nowrap text-dim"
+			aria-label="Moves"
+		>
+			{#each { length: Math.max(1, Math.ceil(history.length / 2)) }, i (i)}
 				<li class={i === Math.ceil(history.length / 2) - 1 ? "text-phosphor" : ""}>
 					<span class="text-faint">{i + 1}.</span>
-					{history[i * 2]}
+					{history[i * 2] ?? ""}
 					{history[i * 2 + 1] ?? ""}
 				</li>
 			{/each}
 		</ol>
-	{/if}
+		<VersusOptions
+			mode={settings.mode}
+			modes={Object.values(OPPONENTS)}
+			onmode={(mode) => newGame({ mode })}
+			level={settings.level}
+			onlevel={(level) => newGame({ level })}
+			onnew={() => newGame()}
+			{room}
+			{inMatch}
+			oncreated={() => room.send({ type: "reset" })}
+		/>
+	{/snippet}
 
-	<section class="arc-panel tone-violet mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-4 sm:p-5" aria-label="Game options">
-		<!-- Shut while an online match is under way: forfeit it first (see the room panel). -->
-		<fieldset class="contents" disabled={inMatch}>
-			<div class="flex flex-wrap items-center justify-center gap-3">
-				<div class="flex flex-wrap justify-center gap-2" role="group" aria-label="Opponent">
-					{#each [["cpu", "vs CPU", Cpu], ["local", "2 Players", Users], ["online", "Online", Globe]] as const as [mode, label, Icon] (mode)}
-						<button
-							type="button"
-							class={`arc-btn ${settings.mode === mode ? "tone-violet" : "arc-btn-ghost tone-violet"}`}
-							aria-pressed={settings.mode === mode}
-							onclick={() => settings.mode !== mode && newGame({ mode })}
-						>
-							<Icon size={14} strokeWidth={2.5} />
-							{label}
-						</button>
-					{/each}
-				</div>
-				{#if settings.mode === "cpu"}
-					<div class="flex gap-2" role="group" aria-label="CPU level">
-						{#each ["easy", "hard"] as const as level (level)}
-							<button
-								type="button"
-								class={`arc-btn px-3 ${settings.level === level ? "tone-pink" : "arc-btn-ghost tone-pink"}`}
-								aria-pressed={settings.level === level}
-								onclick={() => settings.level !== level && newGame({ level })}
-							>
-								{level}
-							</button>
-						{/each}
-					</div>
-				{/if}
-				<button type="button" class="arc-btn tone-cyan" onclick={() => newGame()} disabled={online && !room.code}>
-					<RotateCcw size={14} strokeWidth={2.5} /> New game
-				</button>
-			</div>
-		</fieldset>
-		{#if online}
-			<RoomPanel {room} {inMatch} onCreated={() => room.send({ type: "reset" })} />
-		{/if}
-		<HowToPlay>
-			<p>Every rule's in: castle by moving your king two squares, take en passant, and promote on the last rank. Stalemate, threefold repetition and the fifty-move rule are draws.</p>
-		</HowToPlay>
-	</section>
-</main>
-
-<style>
-	.result {
-		animation: resultIn 0s linear 900ms both;
-	}
-
-	@keyframes resultIn {
-		from {
-			visibility: hidden;
-		}
-		to {
-			visibility: visible;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.result {
-			animation: none;
-		}
-	}
-</style>
+	{#snippet rules()}
+		<p>Every rule's in: castle by moving your king two squares, take en passant, and promote on the last rank. Stalemate, threefold repetition and the fifty-move rule are draws.</p>
+	{/snippet}
+</GameFrame>

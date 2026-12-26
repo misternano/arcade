@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { DIGITS, SIZE, cellKey, computeConflicts, generatePuzzleBoard, isBoardComplete, isDigit, solveBoard } from "./lib/util"
 	import type { Board, Cell, Digit } from "./lib/util"
-	import { Selector } from "./components";
 	import { onMount, untrack } from "svelte";
+	import { Clock, Grid3x3, NotebookPen, RotateCcw } from "@lucide/svelte";
 	import { unlockAchievement } from "#lib/achievements.ts";
 	import { debugFlag } from "#lib/debugFlag.svelte.ts";
-	import { Token, CoinGate, DebugPanel, HowToPlay } from "../components";
+	import { CoinGate, DebugPanel, GameFrame, ResultCard, Stats, Toggle } from "../components";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
+	import { clock } from "#lib/gameUtils.ts";
 
 	onMount(() => {
 		console.info(`%c> Mounted`, "background-color:#1c68d4;color:white;padding:4rem;padding-block:0.5rem");
@@ -19,7 +20,9 @@
 	let noteMode = $state(false)
 	let hadConflict = $state(false)
 	let clearedCell = $state(false)
+	/** When the clock started: once the coin is in. */
 	let startedAt = $state(Date.now())
+	let seconds = $state(0)
 
 	const clearSelection = () => {
 		selectedRow = null
@@ -37,12 +40,11 @@
 		else slot.reset()
 		clearSelection()
 		board = generatePuzzleBoard()
-		selectedRow = null
-		selectedCol = null
 		noteMode = false
 		hadConflict = false
 		clearedCell = false
 		startedAt = Date.now()
+		seconds = 0
 		unitsPrimed = false
 	}
 
@@ -63,6 +65,12 @@
 		debugSolve ? board.flat().filter((cell, i) => cell.value !== null && cell.value !== debugSolve.grid[Math.floor(i / SIZE)][i % SIZE]).length : 0
 	)
 	const hasWon = $derived(isBoardComplete(board) && conflictSet.size === 0)
+
+	$effect(() => {
+		if (slot.waiting || hasWon) return
+		const id = setInterval(() => (seconds = Math.floor((Date.now() - startedAt) / 1000)), 250)
+		return () => clearInterval(id)
+	})
 
 	const still = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
@@ -107,21 +115,6 @@
 				if (id === liftId) lifting = {}
 			}, 1000)
 		})
-	})
-
-	// The finished grid rolls a wave across itself before the victory card comes up.
-	let winShown = $state(false)
-	$effect(() => {
-		if (!hasWon) {
-			winShown = false
-			return
-		}
-		if (still) {
-			winShown = true
-			return
-		}
-		const timer = setTimeout(() => (winShown = true), 1500)
-		return () => clearTimeout(timer)
 	})
 
 	$effect.pre(() => {
@@ -203,6 +196,7 @@
 
 	const handleKeydown = (e: KeyboardEvent) => {
 		if (slot.waiting) return
+		if (e.key === "Escape") clearSelection()
 		if (e.key === " ") {
 			e.preventDefault()
 			noteMode = !noteMode
@@ -226,10 +220,6 @@
 			e.preventDefault()
 			handleDigitInput(num)
 		}
-	}
-
-	const handleNumberButtonClick = (d: number) => {
-		if (isDigit(d)) handleDigitInput(d)
 	}
 
 	const isPeer = (r: number, c: number) =>
@@ -261,109 +251,103 @@
 	</DebugPanel>
 {/if}
 
-<main class="@container min-h-screen px-3 pt-28 pb-16 sm:px-5 md:pt-14">
-	<header class="mx-auto mb-8 max-w-5xl text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Logic board</p>
-		<h1 class="arc-title tone-violet mt-4 text-3xl sm:text-5xl">Sudoku</h1>
-	</header>
+<!-- A click anywhere but on a square or a button puts the selection down. -->
+<GameFrame game="sudoku" kicker="Logic board" onclick={(e) => (e.target as Element).closest("button") || clearSelection()}>
+	{#snippet top()}
+		<Stats
+			stats={[
+				{ label: "Left", value: SIZE * SIZE - filledCount, icon: Grid3x3 },
+				{ label: "Time", value: clock(seconds), icon: Clock }
+			]}
+		/>
+	{/snippet}
 
-	<div
-		class="flex cursor-pointer flex-col items-center"
-		role="button"
-		tabindex="0"
-		onclick={clearSelection}
-		onkeydown={(e) => (e.key === "Escape" || e.key === "Enter") && clearSelection()}
-	>
-		<div class="arc-panel tone-violet relative p-2 sm:p-3">
-			<div class="grid w-[min(100cqw-1.75rem,33rem)] grid-cols-3 gap-[3px] bg-neon-violet p-[3px]">
-				{#each THREE as br (br)}
-					{#each THREE as bc (bc)}
-						<div class="grid grid-cols-3 grid-rows-3 gap-px bg-line">
-							{#each THREE as ir (ir)}
-								{#each THREE as ic (ic)}
-									{@const r = br * 3 + ir}
-									{@const c = bc * 3 + ic}
-									{@const cell = board[r][c]}
-									{@const selected = selectedRow === r && selectedCol === c}
-									{@const conflict = conflictSet.has(cellKey(r, c))}
-									{@const lift = lifting[cellKey(r, c)]}
-									<button
-										type="button"
-										data-conflict={conflict || undefined}
-										style={`--lift: ${(lift ?? 0) * 45}ms; --wave: ${(r + c) * 50}ms`}
-										class={`cell relative grid${cell.fixed ? " given" : ""}${lift !== undefined ? " unitLift" : ""}${hasWon ? " winWave" : ""} aspect-square place-items-center leading-none outline-hidden transition-colors duration-75
-											${conflict
-												? "bg-neon-red/25 text-neon-red"
-												: selected
-													? "bg-neon-violet/35 text-phosphor"
-													: isPeer(r, c)
-														? "bg-panel-2"
-														: "bg-ink"}
-											${cell.fixed ? "font-pixel text-[0.8rem] text-phosphor sm:text-lg" : "text-3xl sm:text-4xl"}
-											${!cell.fixed && !conflict && !selected ? "text-neon-cyan hover:bg-neon-violet/20 focus-visible:bg-neon-violet/20" : ""}`}
-										onclick={(e) => {
-											e.stopPropagation()
-											selectCell(r, c)
-										}}
-										disabled={cell.fixed}
-									>
-										{#if selected}
-											<span class="pointer-events-none absolute inset-0 border-2 border-neon-yellow" aria-hidden="true"></span>
-										{/if}
-										{#if debugSolve && !cell.fixed}
-											{@const answer = debugSolve.grid[r][c]}
-											{#if cell.value === null}
-												<span class="font-pixel pointer-events-none absolute right-0.5 bottom-0.5 text-[0.45rem] text-neon-yellow/80" data-answer={answer}>{answer}</span>
-											{:else if cell.value !== answer}
-												<span class="pointer-events-none absolute top-0 right-0 size-0 border-t-8 border-l-8 border-t-neon-red border-l-transparent" data-wrong></span>
-											{/if}
-										{/if}
-										{#if cell.value !== null}
-											{#key cell.value}
-												<span class="relative" class:placed={!cell.fixed}>{cell.value}</span>
-											{/key}
-										{:else if cell.notes.length > 0}
-											<span class="absolute inset-0 grid grid-cols-3 grid-rows-3 p-0.5 text-[0.7rem] leading-none text-dim sm:text-base">
-												{#each DIGITS as digit}
-													<span class="grid place-items-center">{cell.notes.includes(digit) ? digit : ""}</span>
-												{/each}
-											</span>
-										{/if}
-									</button>
-								{/each}
-							{/each}
-						</div>
+	<div class="grid w-(--board) grid-cols-3 gap-[3px] bg-neon-violet p-[3px]">
+		{#each THREE as br (br)}
+			{#each THREE as bc (bc)}
+				<div class="grid grid-cols-3 grid-rows-3 gap-px bg-line">
+					{#each THREE as ir (ir)}
+						{#each THREE as ic (ic)}
+							{@const r = br * 3 + ir}
+							{@const c = bc * 3 + ic}
+							{@const cell = board[r][c]}
+							{@const selected = selectedRow === r && selectedCol === c}
+							{@const conflict = conflictSet.has(cellKey(r, c))}
+							{@const lift = lifting[cellKey(r, c)]}
+							<button
+								type="button"
+								data-conflict={conflict || undefined}
+								style={`--lift: ${(lift ?? 0) * 45}ms; --wave: ${(r + c) * 50}ms`}
+								class={`cell relative grid${cell.fixed ? " given" : ""}${lift !== undefined ? " unitLift" : ""}${hasWon ? " winWave" : ""} aspect-square place-items-center leading-none outline-hidden transition-colors duration-75
+									${conflict
+										? "bg-neon-red/25 text-neon-red"
+										: selected
+											? "bg-neon-violet/35 text-phosphor"
+											: isPeer(r, c)
+												? "bg-panel-2"
+												: "bg-ink"}
+									${cell.fixed ? "font-pixel text-[length:calc(var(--board)*0.036)] text-phosphor" : "text-[length:calc(var(--board)*0.08)]"}
+									${!cell.fixed && !conflict && !selected ? "text-neon-cyan hover:bg-neon-violet/20 focus-visible:bg-neon-violet/20" : ""}`}
+								onclick={() => selectCell(r, c)}
+								disabled={cell.fixed}
+							>
+								{#if selected}
+									<span class="pointer-events-none absolute inset-0 border-2 border-neon-yellow" aria-hidden="true"></span>
+								{/if}
+								{#if debugSolve && !cell.fixed}
+									{@const answer = debugSolve.grid[r][c]}
+									{#if cell.value === null}
+										<span class="font-pixel pointer-events-none absolute right-0.5 bottom-0.5 text-[0.45rem] text-neon-yellow/80" data-answer={answer}>{answer}</span>
+									{:else if cell.value !== answer}
+										<span class="pointer-events-none absolute top-0 right-0 size-0 border-t-8 border-l-8 border-t-neon-red border-l-transparent" data-wrong></span>
+									{/if}
+								{/if}
+								{#if cell.value !== null}
+									{#key cell.value}
+										<span class="relative" class:placed={!cell.fixed}>{cell.value}</span>
+									{/key}
+								{:else if cell.notes.length > 0}
+									<span class="absolute inset-0 grid grid-cols-3 grid-rows-3 p-0.5 text-[length:calc(var(--board)*0.033)] leading-none text-dim">
+										{#each DIGITS as digit}
+											<span class="grid place-items-center">{cell.notes.includes(digit) ? digit : ""}</span>
+										{/each}
+									</span>
+								{/if}
+							</button>
+						{/each}
 					{/each}
-				{/each}
-			</div>
-
-			<CoinGate {slot} fee={STAKES.fee} prize={`Solve it to win ${STAKES.prize}`} tone="tone-violet" />
-
-			{#if winShown}
-				<div class="absolute inset-0 z-20 grid place-items-center p-4">
-					<div class="absolute inset-0 bg-ink/70"></div>
-					<div class="arc-panel tone-lime animate-pop-in relative p-6 text-center">
-						<h2 class="arc-title text-2xl text-(--tone) sm:text-3xl">Victory</h2>
-						<p class="mt-2 text-2xl leading-none text-phosphor">Grid cleared. Big brain.</p>
-						{#if slot.paid}
-							<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none text-neon-lime">
-								<Token size={14} class="fill-current" /> +{slot.won ?? 0} tokens
-							</p>
-						{/if}
-						<button class="arc-btn tone-yellow mt-5" onclick={newGame}>Play Again{slot.paid ? ` · ${STAKES.fee}` : ""}</button>
-					</div>
 				</div>
-			{/if}
-		</div>
+			{/each}
+		{/each}
 	</div>
 
-	<Selector noteMode={noteMode} toggleNoteMode={() => noteMode = !noteMode} onNumberSelect={handleNumberButtonClick} />
+	{#snippet overlay()}
+		<CoinGate coin={slot} fee={STAKES.fee} prize={`Win ${STAKES.prize}`} tone="tone-violet" onstart={() => (startedAt = Date.now())} />
+		{#if hasWon}
+			<!-- Once the finished grid has rolled a wave across itself. -->
+			<ResultCard title="Solved" tone="tone-lime" line={`in ${clock(seconds)}`} coin={slot} fee={STAKES.fee} delay={1500} onagain={newGame} />
+		{/if}
+	{/snippet}
 
-	<HowToPlay class="mt-6">
+	{#snippet controls()}
+		<div class="flex flex-wrap gap-2 sm:gap-3">
+			<div class="grid grow basis-full grid-cols-9 gap-1.5 @min-[44rem]:basis-0" role="group" aria-label="Fill in a number">
+				{#each DIGITS as d (d)}
+					<button type="button" class="arc-btn h-10 p-0 text-sm" onclick={() => handleDigitInput(d)}>{d}</button>
+				{/each}
+			</div>
+			<Toggle label="Notes" icon={NotebookPen} on={noteMode} ontoggle={() => (noteMode = !noteMode)} class="grow @min-[44rem]:grow-0" />
+			<button type="button" class="arc-btn tone-yellow h-10 grow py-0 @min-[44rem]:grow-0" onclick={newGame}>
+				<RotateCcw size={13} strokeWidth={2.5} /> New game
+			</button>
+		</div>
+	{/snippet}
+
+	{#snippet rules()}
 		<p>Fill every row, column and 3×3 box with 1–9, each once.</p>
 		<p>Keys: arrows move, 1–9 fill, Space switches notes, Del erases.</p>
-	</HowToPlay>
-</main>
+	{/snippet}
+</GameFrame>
 
 <style>
 	/* The printed clues stand up off the board, bevelled light on top and dark below. */

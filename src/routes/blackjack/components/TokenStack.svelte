@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
-	 * A bet as stacks of tokens on the felt, one stack per denomination. Tokens drop onto their stack as
-	 * they are added (a bigger bet, a double, winnings), and the whole pile is swept away when it is lost.
+	 * A bet as stacks of tokens on the felt, one stack per denomination, closer together where there is little
+	 * room. Tokens drop onto their stack as they are added (a bigger bet, a double, winnings), and the whole
+	 * pile is swept away when it is lost.
 	 */
 	interface Props {
 		amount: number;
@@ -40,9 +41,9 @@
 </script>
 
 {#if amount > 0}
-	<div class="pile flex items-end gap-1" class:lost={result === "lost"} class:won={result === "won"} aria-hidden="true">
+	<div class="pile flex min-w-0 items-end gap-1" class:lost={result === "lost"} class:won={result === "won"} aria-hidden="true">
 		{#each stacks as stack (stack.value)}
-			<div class="relative w-[34px]" style={`height: ${18 + stack.count * 5}px`}>
+			<div class="relative w-[34px] min-w-0 last:shrink-0" style={`height: ${18 + stack.count * 5}px`}>
 				{#each { length: stack.count }, i (i)}
 					<span class="token" style={`--c: ${stack.color}; bottom: ${i * 5}px; --i: ${i}`}></span>
 				{/each}

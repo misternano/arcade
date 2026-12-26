@@ -56,7 +56,7 @@ export const GAMES: GameMeta[] = [
 	},
 	{
 		slug: "blackjack",
-		name: "Black Jack",
+		name: "Blackjack",
 		path: "/blackjack",
 		tagline: "Hit, stand, double — chase 21 without busting.",
 		tone: "tone-orange",

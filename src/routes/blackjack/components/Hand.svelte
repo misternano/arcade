@@ -1,19 +1,22 @@
 <script lang="ts">
-	import type { Card, HandValue } from "../lib/util"
+	import { flip } from "svelte/animate"
+	import type { Card } from "../lib/util"
 	import { handValue } from "../lib/util"
 	import CardView from "./Card.svelte"
 	import TokenStack from "./TokenStack.svelte"
 
+	/**
+	 * A hand on the felt: its cards fanned out, `--size` wide, with what they add up to on one side and the bet
+	 * on the other. After a split, when the hands sit side by side, both go underneath.
+	 */
 	interface Props {
 		title: string;
 		cards: ReadonlyArray<Card>;
 		hideHole?: boolean;
 		roundId?: number;
 		active?: boolean;
-		shake?: boolean;
-		sparkle?: boolean;
-		value?: HandValue | null;
-		shownValue?: HandValue | null;
+		/** One of several hands side by side. */
+		split?: boolean;
 		/** 0 for the player, 1 for the dealer: the opening deal alternates between them. */
 		seat?: number;
 		/** Tokens on this hand's spot, if any. */
@@ -21,93 +24,122 @@
 		stakeResult?: "won" | "lost" | "push" | null;
 	}
 
-	let {
-		title,
-		cards,
-		hideHole = false,
-		roundId = 0,
-		active = false,
-		shake = false,
-		sparkle = false,
-		value = null,
-		shownValue = null,
-		seat = 0,
-		stake = 0,
-		stakeResult = null
-	}: Props = $props();
+	let { title, cards, hideHole = false, roundId = 0, active = false, split = false, seat = 0, stake = 0, stakeResult = null }: Props = $props();
 
-	let computedValue = $derived(value ?? handValue(cards))
-
-	let computedShownValue =
-		$derived(shownValue ??
-		(hideHole && cards.length >= 2 ? handValue([cards[0] as Card]) : computedValue))
+	const hidden = $derived(hideHole && cards.length >= 2)
+	const value = $derived(handValue(hidden ? cards.slice(0, 1) : cards))
+	const note = $derived(hidden ? "" : value.busted ? "Bust" : value.soft ? "Soft" : "")
 </script>
 
-<div
-	class={`arc-panel p-4 ${active ? "tone-yellow" : ""}`}
-	class:bustShake={shake}
->
-	<div class="mb-3 flex items-center justify-between gap-3">
-		<div class={`font-pixel-label text-[0.55rem] ${active ? "text-neon-yellow" : "text-phosphor"}`}>
-			{#if active}<span class="animate-blink">▶</span>{/if}
+<div class="hand" class:split class:shake={value.busted} data-hand={title}>
+	<div class="count flex min-w-0 flex-col">
+		<span class={`font-pixel-label max-w-full truncate text-[0.5rem] ${active ? "text-neon-yellow" : "text-white/60"}`}>
+			{#if active}<span class="animate-blink">▶&#xFE0E;</span>{/if}
 			{title}
-		</div>
-
-		<div class={`arc-chip tabular-nums ${computedValue.busted && !(hideHole && cards.length >= 2) ? "tone-red" : "tone-orange"}`}>
-			{#if hideHole && cards.length >= 2}
-				{computedShownValue.total} + ?
-			{:else}
-				{computedValue.total}{computedValue.soft ? " soft" : ""}{computedValue.busted ? " bust" : ""}
-			{/if}
-		</div>
+		</span>
+		<span class={`font-pixel leading-none tabular-nums [font-size-adjust:none] ${split ? "text-base" : "mt-1.5 text-xl @min-[30rem]:text-3xl"} ${value.busted ? "text-neon-red" : cards.length ? "text-phosphor" : "text-white/25"}`} data-total>
+			{value.total}{hidden ? "+?" : ""}
+		</span>
+		{#if !split}<span class={`font-pixel-label mt-1.5 h-3 text-[0.5rem] ${value.busted ? "text-neon-red" : "text-white/60"}`}>{note}</span>{/if}
 	</div>
 
-	<div class="arc-well relative flex min-h-24 flex-wrap gap-2 p-2 [perspective:900px] sm:min-h-28" class:pr-32={stake > 0}>
-		{#if sparkle}
-			<span class="spark s1"></span>
-			<span class="spark s2"></span>
-			<span class="spark s3"></span>
-		{/if}
-
+	<div class="cards [perspective:900px]" style={`--n:${Math.max(2, cards.length)}`}>
 		{#each cards as c, i (roundId + "-" + i)}
-			<CardView card={c} faceDown={hideHole && i === 1} roundId={roundId} delay={i < 2 ? (i * 2 + seat) * 170 : 0} />
-		{/each}
-
-		{#if stake > 0}
-			<div class="absolute right-2 bottom-2">
-				<TokenStack amount={stake} result={stakeResult} />
+			<div class="card" animate:flip={{ duration: 220 }}>
+				<CardView card={c} faceDown={hideHole && i === 1} {roundId} delay={i < 2 ? (i * 2 + seat) * 170 : 0} />
 			</div>
-		{/if}
+		{:else}
+			<!-- Where the first two cards will go. -->
+			<div class="card empty"></div>
+			<div class="card empty"></div>
+		{/each}
+	</div>
+
+	<div class="spot">
+		<TokenStack amount={stake} result={stakeResult} />
 	</div>
 </div>
 
 <style>
-	@keyframes shake {
-		0% { transform: translateX(0); }
-		20% { transform: translateX(-4px); }
-		40% { transform: translateX(4px); }
-		60% { transform: translateX(-3px); }
-		80% { transform: translateX(3px); }
-		100% { transform: translateX(0); }
+	/* Its cards go by the room it has, `cqw` below. */
+	.hand {
+		container-type: inline-size;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
+		align-items: center;
+		column-gap: 0.75rem;
 	}
-	.bustShake { animation: shake 260ms ease-out 1; }
 
-	.spark {
-		position: absolute;
-		top: 0.2rem;
-		left: 0.6rem;
-		width: 0.35rem;
-		height: 0.35rem;
-		background: var(--color-neon-yellow);
-		opacity: 0;
-		pointer-events: none;
+	.count {
+		align-items: flex-end;
 	}
-	@keyframes spark {
-		0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
-		25% { opacity: 0.9; }
-		100% { transform: translate(2.2rem, -1.4rem) scale(0.2); opacity: 0; }
+
+	.spot {
+		align-self: end;
+		display: flex;
+		min-width: 0;
 	}
-	.s1 { animation: spark 520ms ease-out 1; }
-	.s2 { left: 1.4rem; animation: spark 560ms ease-out 1; }
-	.s3 { left: 2.2rem; animation: spark 600ms ease-out 1; }
+
+	/* Each card lies over half of the one before it, and more once they would run out of room. */
+	.cards {
+		--card: var(--size);
+		--room: calc(100cqw - 2 * 4rem);
+		--step: min(0.5 * var(--card), (var(--room) - var(--card)) / (var(--n) - 1));
+		display: flex;
+		height: calc(1.4 * var(--card));
+	}
+
+	@container (width >= 30rem) {
+		.cards {
+			--room: calc(100cqw - 2 * 8rem);
+		}
+	}
+
+	.card + .card {
+		margin-left: calc(var(--step) - var(--card));
+	}
+
+	.empty {
+		width: var(--card);
+		border: 2px dashed rgb(255 255 255 / 0.22);
+	}
+
+	/* The part of the first card the second leaves showing. */
+	.empty:first-child {
+		width: var(--step);
+		border-right: 0;
+	}
+
+	.empty + .empty {
+		margin-left: 0;
+	}
+
+	.hand.split {
+		grid-template-columns: repeat(2, minmax(0, max-content));
+		justify-content: center;
+		row-gap: 0.5rem;
+	}
+
+	.split .cards {
+		--card: min(var(--size), 45cqw);
+		--room: 100cqw;
+		grid-column: 1 / -1;
+		grid-row: 1;
+		justify-content: center;
+	}
+
+	.shake {
+		animation: shake 260ms ease-out 1;
+	}
+
+	@keyframes shake {
+		20%,
+		60% {
+			transform: translateX(-4px);
+		}
+		40%,
+		80% {
+			transform: translateX(4px);
+		}
+	}
 </style>

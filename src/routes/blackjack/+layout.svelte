@@ -8,12 +8,12 @@
 </script>
 
 <svelte:head>
-	<title>Nanos Arcade | Black Jack</title>
+	<title>Nanos Arcade | Blackjack</title>
 	<link rel="icon" href="https://nanos.club/flash.png" />
 	<meta property="og:type" content="website" />
 	<meta property="og:locale" content="en_US" />
 	<meta property="og:site_name" content="arcade.nanos.club" />
-	<meta property="og:title" content="ARCADE | Black Jack" />
+	<meta property="og:title" content="ARCADE | Blackjack" />
 	<meta property="og:description" content="Made with <3 in SvelteKit." />
 </svelte:head>
 

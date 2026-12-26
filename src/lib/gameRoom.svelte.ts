@@ -283,4 +283,4 @@ export class GameRoom<View> {
 }
 
 /** What a room panel needs from a room, whatever its game. */
-export type RoomControls = Pick<GameRoom<unknown>, "code" | "name" | "opponent" | "error" | "connecting" | "create" | "join" | "leave" | "forfeit">
+export type RoomControls = Pick<GameRoom<unknown>, "code" | "opponent" | "error" | "connecting" | "create" | "join" | "leave" | "forfeit">

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte"
-	import { Cpu, Globe, RotateCcw, Users } from "@lucide/svelte"
 	import { SIZE, legalMoves, newCheckers, other, pieceCount, play, type Cell, type CheckersState, type Move, type Side, type Square } from "./lib/game"
 	import { cpuMove, type CpuLevel } from "./lib/cpu"
 	import { CHECKER_COLORS } from "./lib/scene3d"
@@ -9,7 +8,7 @@
 	import { STORAGE_KEYS, readJsonStorage, writeJsonStorage } from "#lib/storage.ts"
 	import { GameRoom, isRecord } from "#lib/gameRoom.svelte.ts"
 	import { debugFlag } from "#lib/debugFlag.svelte.ts"
-	import { Board8, Token, CoinGate, DebugPanel, HowToPlay, RoomPanel } from "../components"
+	import { Board8, CoinGate, DebugPanel, GameFrame, OPPONENTS, Players, ResultCard, VersusOptions } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
 	import { playerName } from "#lib/profile.ts"
@@ -258,11 +257,23 @@
 		online && room.peerCursor && !over ? { x: room.peerCursor.x, y: room.peerCursor.y, name: room.peerCursor.name, tag: SIDE_NAME[other(me)], tone: toneOf(other(me)) } : null
 	)
 
+	const seats = $derived(
+		(settings.mode === "local" ? ([0, 1] as const) : [me, other(me)]).map((s) => ({
+			id: s,
+			name: cardName(s),
+			tag: SIDE_NAME[s],
+			tone: toneOf(s),
+			active: !over && game.turn === s && !(online && !room.full),
+			out: over && winner !== s && winner !== "draw",
+			score: pieceCount(game.board, s)
+		}))
+	)
+
 	const status = $derived.by(() => {
 		if (online && !room.code) return "Create or join a room"
 		if (online && !room.full) return "Waiting for opponent…"
 		if (forfeited !== null) return forfeited === me ? "You forfeited" : `${nameOf(forfeited)} forfeited`
-		if (winner === "draw") return "Forty moves each with nothing taken — a draw"
+		if (winner === "draw") return "It's a draw"
 		if (winner !== null) return settings.mode === "local" ? `${SIDE_NAME[winner]} wins!` : winner === me ? "No moves left for them — you win!" : `${nameOf(winner)} wins`
 		if (cpuTurn) return "CPU is thinking…"
 		const who = settings.mode === "local" ? `${SIDE_NAME[game.turn]} to move` : game.turn === me ? "Your move" : `${nameOf(game.turn)}'s move`
@@ -272,7 +283,7 @@
 	})
 
 	const result = $derived.by(() => {
-		if (winner === "draw") return { title: "Draw", tone: "tone-cyan", line: "Nobody could break through." }
+		if (winner === "draw") return { title: "Draw", tone: "tone-cyan", line: "Forty moves each with nothing taken." }
 		if (winner === null) return null
 		const won = settings.mode === "local" || winner === me
 		const title = settings.mode === "local" ? `${SIDE_NAME[winner]} wins` : won ? "You win" : `${nameOf(winner)} wins`
@@ -311,147 +322,69 @@
 	</DebugPanel>
 {/if}
 
-<main class="@container min-h-screen overflow-x-clip px-3 pt-28 pb-16 sm:px-5 md:pt-14">
-	<header class="mb-6 text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; {online && room.code ? `Room ${room.code}` : "Jump & crown"}</p>
-		<h1 class="arc-title tone-pink mt-4 text-3xl sm:text-5xl">Checkers</h1>
-	</header>
-
-	{#snippet playerCard(s: Side)}
-		{@const active = !over && game.turn === s && !(online && !room.full)}
-		{@const left = pieceCount(game.board, s)}
-		<div class={`arc-panel flex items-center gap-3 p-2.5 transition-opacity @versus:w-44 @versus:flex-col @versus:p-4 @versus:text-center ${toneOf(s)} ${over && winner !== s && winner !== "draw" ? "opacity-50" : ""}`} data-player={s}>
-			<span class="block size-8 shrink-0 rounded-full border-2 border-black shadow-[inset_0_-3px_0_rgb(0_0_0/0.3)] @versus:size-11" style={`background:#${CHECKER_COLORS[s].toString(16).padStart(6, "0")};`} aria-hidden="true"></span>
-			<div class="min-w-0 flex-1 @versus:w-full">
-				<span class="font-pixel-label block text-[0.5rem] text-(--tone)">{SIDE_NAME[s]}</span>
-				<span class="block truncate text-xl leading-tight text-phosphor">{cardName(s)}</span>
-			</div>
-			<span class="font-pixel text-xl text-phosphor tabular-nums @versus:text-3xl" data-count={left} title="Pieces left">{left}</span>
-			<span class={`arc-chip ${active ? "animate-blink" : "opacity-0"} @max-versus:hidden`} aria-hidden={!active}>▶ Turn</span>
-		</div>
+<GameFrame game="checkers" kicker={online && room.code ? `Room ${room.code}` : "Jump & crown"} moreRows={online ? 1 : 0}>
+	{#snippet top()}
+		<Players {seats} {status}>
+			{#snippet emblem(seat)}
+				<span
+					class="block size-7 rounded-full border-2 border-black shadow-[inset_0_-3px_0_rgb(0_0_0/0.3)]"
+					style={`background:#${CHECKER_COLORS[seat.id].toString(16).padStart(6, "0")};`}
+				></span>
+			{/snippet}
+		</Players>
 	{/snippet}
 
-	<p class="mx-auto mb-4 grid h-[2lh] max-w-xl place-items-center text-center text-2xl leading-tight text-phosphor" aria-live="polite">
-		<span class="line-clamp-2">&gt; {status}</span>
-	</p>
+	<Board8
+		theme="checkers"
+		{flipped}
+		clickable={(r, c) => myTurn && (movable.has(`${r}:${c}`) || targets.has(`${r}:${c}`))}
+		{onCell}
+		{targets}
+		{trail}
+		selected={picked.length ? keyOf(picked.at(-1)!) : null}
+		load={loadScene}
+		{scene}
+		{peer}
+		onAim={(x, y) => online && !over && room.aim(x, y)}
+		onUnaim={() => room.unaim()}
+	>
+		{#snippet piece(key)}
+			{@const [r, c] = key.split(":").map(Number)}
+			{@const p = game.board[r!]![c!]}
+			{#if p}
+				<span
+					class="grid size-[78%] place-items-center rounded-full border-2 border-black text-ink shadow-[0_3px_0_#000]"
+					style={`background:#${CHECKER_COLORS[p.side].toString(16).padStart(6, "0")};`}
+					data-piece={p.side}>{p.king ? "♛" : ""}</span
+				>
+			{/if}
+		{/snippet}
+	</Board8>
 
-	<div class="mx-auto grid max-w-[34rem] items-center gap-3 @versus:max-w-5xl @versus:grid-cols-[1fr_auto_1fr] @versus:gap-6">
-		<div class="@versus:order-1 @versus:justify-self-end">{@render playerCard(settings.mode === "local" ? 1 : other(me))}</div>
-		<div class="justify-self-center @versus:order-2">
-			<Board8
-				theme="checkers"
-				{flipped}
-				clickable={(r, c) => myTurn && (movable.has(`${r}:${c}`) || targets.has(`${r}:${c}`))}
-				{onCell}
-				{targets}
-				{trail}
-				selected={picked.length ? keyOf(picked.at(-1)!) : null}
-				load={loadScene}
-				{scene}
-				{peer}
-				onAim={(x, y) => online && !over && room.aim(x, y)}
-				onUnaim={() => room.unaim()}
-			>
-				{#snippet piece(key)}
-					{@const [r, c] = key.split(":").map(Number)}
-					{@const p = game.board[r!]![c!]}
-					{#if p}
-						<span
-							class="grid size-[78%] place-items-center rounded-full border-2 border-black text-ink shadow-[0_3px_0_#000]"
-							style={`background:#${CHECKER_COLORS[p.side].toString(16).padStart(6, "0")};`}
-							data-piece={p.side}>{p.king ? "♛" : ""}</span
-						>
-					{/if}
-				{/snippet}
-
-				{#if settings.mode === "cpu"}
-					<CoinGate {slot} fee={stakes.fee} prize={`Win ${stakes.prize} · a draw pays ${stakes.draw}`} tone="tone-pink" />
-				{/if}
-				{#if result}
-					<div class="result absolute inset-0 z-30 grid place-items-center p-4">
-						<div class="absolute inset-0 bg-ink/55"></div>
-						<div class={`arc-panel animate-pop-in relative w-full max-w-xs p-5 text-center ${result.tone}`}>
-							<h2 class="arc-title text-xl text-(--tone) sm:text-2xl">{result.title}</h2>
-							<p class="mt-3 text-2xl leading-tight text-dim">{result.line}</p>
-							{#if (settings.mode === "cpu" && slot.paid) || onlineBonus}
-								{@const got = settings.mode === "cpu" ? (slot.won ?? 0) : onlineBonus}
-								<p class={`mt-3 flex items-center justify-center gap-1.5 text-xl leading-none ${got ? "text-neon-lime" : "text-neon-red"}`}>
-									<Token size={14} class="fill-current" /> {got ? `+${got} tokens` : `−${stakes.fee} tokens`}
-								</p>
-							{/if}
-							<button type="button" class="arc-btn tone-yellow mt-5" onclick={() => newGame(undefined, true)}>
-								Play Again{settings.mode === "cpu" && slot.paid ? ` · ${stakes.fee}` : ""}
-							</button>
-						</div>
-					</div>
-				{/if}
-			</Board8>
-		</div>
-		<div class="@versus:order-3 @versus:justify-self-start">{@render playerCard(settings.mode === "local" ? 0 : me)}</div>
-	</div>
-
-	<section class="arc-panel tone-pink mx-auto mt-10 flex w-full max-w-2xl flex-col items-center gap-4 p-4 sm:p-5" aria-label="Game options">
-		<!-- Shut while an online match is under way: forfeit it first (see the room panel). -->
-		<fieldset class="contents" disabled={inMatch}>
-			<div class="flex flex-wrap items-center justify-center gap-3">
-				<div class="flex flex-wrap justify-center gap-2" role="group" aria-label="Opponent">
-					{#each [["cpu", "vs CPU", Cpu], ["local", "2 Players", Users], ["online", "Online", Globe]] as const as [mode, label, Icon] (mode)}
-						<button
-							type="button"
-							class={`arc-btn ${settings.mode === mode ? "tone-pink" : "arc-btn-ghost tone-pink"}`}
-							aria-pressed={settings.mode === mode}
-							onclick={() => settings.mode !== mode && newGame({ mode })}
-						>
-							<Icon size={14} strokeWidth={2.5} />
-							{label}
-						</button>
-					{/each}
-				</div>
-				{#if settings.mode === "cpu"}
-					<div class="flex gap-2" role="group" aria-label="CPU level">
-						{#each ["easy", "hard"] as const as level (level)}
-							<button
-								type="button"
-								class={`arc-btn px-3 ${settings.level === level ? "tone-violet" : "arc-btn-ghost tone-violet"}`}
-								aria-pressed={settings.level === level}
-								onclick={() => settings.level !== level && newGame({ level })}
-							>
-								{level}
-							</button>
-						{/each}
-					</div>
-				{/if}
-				<button type="button" class="arc-btn tone-cyan" onclick={() => newGame()} disabled={online && !room.code}>
-					<RotateCcw size={14} strokeWidth={2.5} /> New game
-				</button>
-			</div>
-		</fieldset>
-		{#if online}
-			<RoomPanel {room} {inMatch} onCreated={() => room.send({ type: "reset" })} />
+	{#snippet overlay()}
+		{#if settings.mode === "cpu"}
+			<CoinGate coin={slot} fee={stakes.fee} prize={`Win ${stakes.prize} · draw ${stakes.draw}`} tone="tone-pink" />
 		{/if}
-		<HowToPlay>
-			<p>Move diagonally forward; jump to take. If you can take, you must — and keep jumping while you can. Reach the far row to be crowned: kings move both ways. Run out of moves and you lose.</p>
-		</HowToPlay>
-	</section>
-</main>
+		{#if result}
+			<ResultCard {...result} coin={slot} fee={stakes.fee} bonus={onlineBonus} onagain={() => newGame(undefined, true)} />
+		{/if}
+	{/snippet}
 
-<style>
-	.result {
-		animation: resultIn 0s linear 900ms both;
-	}
+	{#snippet controls()}
+		<VersusOptions
+			mode={settings.mode}
+			modes={Object.values(OPPONENTS)}
+			onmode={(mode) => newGame({ mode })}
+			level={settings.level}
+			onlevel={(level) => newGame({ level })}
+			onnew={() => newGame()}
+			{room}
+			{inMatch}
+			oncreated={() => room.send({ type: "reset" })}
+		/>
+	{/snippet}
 
-	@keyframes resultIn {
-		from {
-			visibility: hidden;
-		}
-		to {
-			visibility: visible;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.result {
-			animation: none;
-		}
-	}
-</style>
+	{#snippet rules()}
+		<p>Move diagonally forward; jump to take. If you can take, you must — and keep jumping while you can. Reach the far row to be crowned: kings move both ways. Run out of moves and you lose.</p>
+	{/snippet}
+</GameFrame>

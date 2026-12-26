@@ -26,3 +26,6 @@ export const shuffleInPlace = <T>(items: T[], rng: Rng = defaultRng): void => {
 		[items[i], items[j]] = [items[j], items[i]];
 	}
 };
+
+/** Seconds as a clock shows them: 75 is "1:15". */
+export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;

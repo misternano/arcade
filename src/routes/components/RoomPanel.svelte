@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { ArrowBigRight, Copy, Flag, LoaderCircle, LogOut } from "@lucide/svelte"
+	import { ArrowBigRight, Check, Copy, Flag, LoaderCircle, LogOut } from "@lucide/svelte"
 	import { ROOM_CODE_LENGTH, normalizeRoomCode, type RoomControls } from "#lib/gameRoom.svelte.ts"
-	import { playerName } from "#lib/profile.ts"
 
+	/** Opening, joining and leaving an online room. */
 	interface Props {
 		room: RoomControls
 		/** Runs after this player opens a new room. */
@@ -16,6 +16,7 @@
 
 	let { room, onCreated, inMatch = false }: Props = $props()
 	let joinCode = $state("")
+	let copied = $state(false)
 	/** Forfeiting asks once more before giving the match away. */
 	let confirming = $state(false)
 	$effect(() => {
@@ -29,88 +30,75 @@
 	const copy = async () => {
 		try {
 			await navigator.clipboard.writeText(room.code)
+			copied = true
+			setTimeout(() => (copied = false), 1200)
 		} catch {}
 	}
 </script>
 
-<div class="flex w-full flex-col items-center gap-4" data-room-panel>
-	{#if room.code}
-		<p class="text-center text-xl leading-tight text-dim">
-			<span class="text-phosphor">{$playerName || room.name || "You"}</span>
-			<span>{room.opponent ? `vs ${room.opponent.name}` : "Waiting for opponent…"}</span>
-		</p>
-		<div class="flex flex-wrap items-center justify-center gap-3">
-			<button type="button" class="arc-btn arc-btn-ghost" onclick={copy} title="Copy room code">
-				<span class="text-sm tracking-[0.3em]" data-room-code>{room.code}</span>
-				<Copy size={14} strokeWidth={2.5} />
-			</button>
-			{#if !inMatch}
-				<button type="button" class="arc-btn arc-btn-ghost tone-red" onclick={() => room.leave()}>
-					<LogOut size={14} strokeWidth={2.5} /> Leave
+<div class="flex w-full flex-wrap gap-2 sm:gap-3" data-room-panel>
+	{#if inMatch && confirming}
+		<div class="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2" role="group" aria-label="Forfeit the match">
+			<p class="grow text-xl leading-tight text-phosphor">Give up? {room.opponent?.name ?? "Your opponent"} wins.</p>
+			<div class="flex grow gap-2 sm:gap-3">
+				<button
+					type="button"
+					class="arc-btn tone-red h-10 grow py-0"
+					onclick={() => {
+						confirming = false
+						room.forfeit()
+					}}
+					data-forfeit-confirm
+				>
+					<Flag size={13} strokeWidth={2.5} /> Forfeit
 				</button>
-			{:else if !confirming}
-				<button type="button" class="arc-btn arc-btn-ghost tone-red" onclick={() => (confirming = true)} data-forfeit>
-					<Flag size={14} strokeWidth={2.5} /> Forfeit
-				</button>
-			{/if}
-		</div>
-		{#if inMatch && confirming}
-			<div class="arc-panel tone-red animate-pop-in flex flex-col items-center gap-3 p-4 text-center" role="group" aria-label="Forfeit the match">
-				<p class="text-xl leading-tight text-phosphor">Give up this match? {room.opponent?.name ?? "Your opponent"} wins.</p>
-				<div class="flex flex-wrap justify-center gap-2.5">
-					<button
-						type="button"
-						class="arc-btn tone-red"
-						onclick={() => {
-							confirming = false
-							room.forfeit()
-						}}
-						data-forfeit-confirm
-					>
-						<Flag size={14} strokeWidth={2.5} /> Forfeit
-					</button>
-					<button type="button" class="arc-btn arc-btn-ghost tone-violet" onclick={() => (confirming = false)}>Keep playing</button>
-				</div>
+				<button type="button" class="arc-btn arc-btn-ghost h-10 grow py-0" onclick={() => (confirming = false)}>Keep playing</button>
 			</div>
-		{:else if inMatch}
-			<p class="font-pixel-label text-center text-[0.5rem] leading-loose text-faint">Match in progress · forfeit to change the game or leave</p>
-		{/if}
-		{#if !room.opponent}
-			<p class="font-pixel-label text-center text-[0.5rem] text-faint">Share the code with a friend</p>
+		</div>
+	{:else if room.code}
+		<button type="button" class="arc-btn arc-btn-ghost h-10 grow py-0" onclick={copy} title="Copy room code">
+			<span class="text-sm tracking-[0.3em]" data-room-code>{room.code}</span>
+			{#if copied}<Check size={14} strokeWidth={3} />{:else}<Copy size={14} strokeWidth={2.5} />{/if}
+		</button>
+		{#if inMatch}
+			<button type="button" class="arc-btn arc-btn-ghost tone-red h-10 grow py-0" onclick={() => (confirming = true)} data-forfeit>
+				<Flag size={13} strokeWidth={2.5} /> Forfeit
+			</button>
+		{:else}
+			<button type="button" class="arc-btn arc-btn-ghost tone-red h-10 grow py-0" onclick={() => room.leave()}>
+				<LogOut size={13} strokeWidth={2.5} /> Leave
+			</button>
 		{/if}
 	{:else}
-		<div class="flex flex-col flex-wrap items-center justify-center gap-4 sm:flex-row">
-			<button type="button" class="arc-btn" onclick={create} disabled={room.connecting}>
-				{#if room.connecting}<LoaderCircle size="14" class="animate-spin" />{/if}
-				Create Room
+		<button type="button" class="arc-btn h-10 grow py-0" onclick={create} disabled={room.connecting}>
+			{#if room.connecting}<LoaderCircle size="13" class="animate-spin" />{/if}
+			Create room
+		</button>
+		<form
+			class="flex h-10 grow gap-2"
+			onsubmit={(e) => {
+				e.preventDefault()
+				void room.join(joinCode)
+			}}
+		>
+			<input
+				class="arc-input w-30 min-w-0 grow px-3 text-center tracking-[0.35em] uppercase"
+				placeholder="CODE"
+				aria-label="Room code"
+				value={joinCode}
+				oninput={(e) => (joinCode = normalizeRoomCode(e.currentTarget.value))}
+				maxlength={ROOM_CODE_LENGTH}
+				autocomplete="off"
+				autocapitalize="characters"
+				spellcheck={false}
+			/>
+			<button type="submit" class="arc-btn px-3 py-0" disabled={joinCode.length !== ROOM_CODE_LENGTH || room.connecting} aria-label="Join room">
+				<ArrowBigRight size={16} strokeWidth={2.5} />
 			</button>
-			<span class="font-pixel-label text-[0.5rem] text-faint">— or —</span>
-			<form
-				class="flex items-stretch gap-2"
-				onsubmit={(e) => {
-					e.preventDefault()
-					void room.join(joinCode)
-				}}
-			>
-				<input
-					class="arc-input w-40 px-3 py-1.5 text-center tracking-[0.35em] uppercase"
-					placeholder="CODE"
-					aria-label="Room code"
-					value={joinCode}
-					oninput={(e) => (joinCode = normalizeRoomCode(e.currentTarget.value))}
-					maxlength={ROOM_CODE_LENGTH}
-					autocomplete="off"
-					autocapitalize="characters"
-					spellcheck={false}
-				/>
-				<button type="submit" class="arc-btn px-3" disabled={joinCode.length !== ROOM_CODE_LENGTH || room.connecting} aria-label="Join room">
-					<ArrowBigRight size={16} strokeWidth={2.5} />
-				</button>
-			</form>
-		</div>
+		</form>
 	{/if}
 
 	{#if room.error}
-		<p class="text-center text-xl leading-tight text-neon-red" role="alert">&gt; {room.error}</p>
+		<p class="w-full text-center text-xl leading-tight text-neon-red" role="alert">&gt; {room.error}</p>
 	{/if}
 </div>

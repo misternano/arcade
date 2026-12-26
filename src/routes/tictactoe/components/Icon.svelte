@@ -10,9 +10,9 @@
 </script>
 
 {#if move === Move.X}
-	<X class="arc-glow size-16 text-neon-pink sm:size-20" strokeWidth={2.75} />
+	<X class="arc-glow size-[70%] text-neon-pink" strokeWidth={2.75} />
 {:else}
-	<Circle class="arc-glow size-14 text-neon-cyan sm:size-16" strokeWidth={2.75} />
+	<Circle class="arc-glow size-[58%] text-neon-cyan" strokeWidth={2.75} />
 {/if}
 
 <span class="hidden">

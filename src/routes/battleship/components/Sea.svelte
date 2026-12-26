@@ -5,6 +5,7 @@
 	import ShipLayer, { type GhostShip, type ShipOnBoard, type ShotOnBoard } from "./ShipLayer.svelte"
 	import { PeerCursor } from "../../components"
 
+	/** One player's waters, `--sea` wide: ten rows of ten squares, and the letters and numbers beside them. */
 	interface Props {
 		label: string
 		look: (r: number, c: number) => CellLook
@@ -12,7 +13,6 @@
 		onCell?: (r: number, c: number) => void
 		onHover?: (cell: readonly [number, number] | null) => void
 		isDisabled?: (r: number, c: number) => boolean
-		small?: boolean
 		/** Ships drawn as 3D models over the water. Without them, ship cells are shaded flat. */
 		ships?: ReadonlyArray<ShipOnBoard>
 		/** A see-through ship following the pointer while placing. */
@@ -25,7 +25,7 @@
 		peer?: { x: number; y: number; name: string; tag?: string; tone?: string } | null
 	}
 
-	let { label, look, onCell, onHover, isDisabled, small = false, ships, ghost = null, shot = null, onAim, peer = null }: Props = $props()
+	let { label, look, onCell, onHover, isDisabled, ships, ghost = null, shot = null, onAim, peer = null }: Props = $props()
 
 	/** Covers just the cells (not the row and column labels), so both players' boards measure alike. */
 	let cellsEl = $state<HTMLDivElement>()
@@ -51,8 +51,8 @@
 </script>
 
 <div
-	class={`relative isolate grid gap-px ${small ? "[--c:1.1rem] sm:[--c:1.3rem]" : "[--c:min(2.4rem,calc((100cqw-3rem)/11))]"}`}
-	style="grid-template-columns: repeat(11, var(--c)); grid-template-rows: repeat(11, var(--c));"
+	class="relative isolate grid gap-px"
+	style="--c: calc((var(--sea) - 10px) / 11); grid-template-columns: repeat(11, var(--c)); grid-template-rows: repeat(11, var(--c)); --label: min(0.55rem, 0.3 * var(--c));"
 	role="group"
 	aria-label={label}
 	onpointermove={aim}
@@ -63,10 +63,10 @@
 >
 	<span></span>
 	{#each idx as c (c)}
-		<span class={`grid place-items-center font-pixel text-faint ${small ? "text-[0.4rem]" : "text-[0.45rem] sm:text-[0.55rem]"}`} aria-hidden="true">{c + 1}</span>
+		<span class="font-pixel grid place-items-center text-[length:var(--label)] text-faint" aria-hidden="true">{c + 1}</span>
 	{/each}
 	{#each idx as r (r)}
-		<span class={`grid place-items-center font-pixel text-faint ${small ? "text-[0.4rem]" : "text-[0.45rem] sm:text-[0.55rem]"}`} aria-hidden="true">{ROWS[r]}</span>
+		<span class="font-pixel grid place-items-center text-[length:var(--label)] text-faint" aria-hidden="true">{ROWS[r]}</span>
 		{#each idx as c (c)}
 			{@const l = look(r, c)}
 			{@const cls = `relative grid place-items-center border border-line/45

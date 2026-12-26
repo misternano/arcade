@@ -2,7 +2,8 @@
 	import { Game } from "./components";
 	import type { Cell, Dir } from "./components/Game.svelte";
 	import type { Motion } from "./lib/scene3d";
-	import { Token, CoinGate, DebugPanel, HowToPlay } from "../components";
+	import { Apple, Pause, Trophy } from "@lucide/svelte";
+	import { CoinGate, DebugPanel, GameFrame, ResultCard, Stats, Toggle, Token } from "../components";
 	import { coinSlot } from "#lib/coinSlot.svelte.ts";
 	import { ECONOMY } from "#lib/economy.ts";
 	import { onDestroy, onMount } from "svelte";
@@ -40,6 +41,7 @@
 	let highestScore = $state(0);
 	let score = $state<number>(0);
 	let pausedThisRun = false;
+	let newBest = $state(false);
 
 	const loadHighestScore = () => {
 		return readNumberStorage(STORAGE_KEYS.games.snake.hiScore, 0, { min: 0 });
@@ -134,7 +136,10 @@
 			unlockAchievement("snake-close-call");
 		}
 
-		if (score > highestScore) highestScore = score;
+		if (score > highestScore) {
+			highestScore = score;
+			newBest = true;
+		}
 	};
 
 	/** How long the snake takes from one square to the next. */
@@ -182,6 +187,7 @@
 		highestScore = loadHighestScore();
 		score = 0;
 		pausedThisRun = false;
+		newBest = false;
 		// Another coin (or another free run) and straight back in; the gate shows if the tokens ran out.
 		slot.again(FEE);
 		gameState = slot.waiting ? State.Paused : State.Playing;
@@ -217,18 +223,6 @@
 
 		if (e.code === "Space") togglePause();
 	};
-
-	/** The game-over card waits a moment so the crash can play out on the board. */
-	let endShown = $state(false)
-	$effect(() => {
-		if (gameState !== State.End) {
-			endShown = false
-			return
-		}
-		const quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-		const id = setTimeout(() => (endShown = true), quick ? 0 : 900)
-		return () => clearTimeout(id)
-	})
 
 	const debug = debugFlag("snake");
 
@@ -277,54 +271,42 @@
 	/>
 {/if}
 
-<main
+<GameFrame
+	game="snake"
+	kicker="Score chase"
+	style="touch-action: none"
 	onpointerdown={onPointerDown}
 	onpointermove={onPointerMove}
 	onpointerup={onPointerEnd}
 	onpointercancel={onPointerEnd}
-	class="@container flex min-h-screen touch-none flex-col items-center px-2 pt-28 pb-16 sm:px-5 md:pt-14"
 >
-	<header class="mb-8 text-center">
-		<p class="font-pixel-label arc-glow text-[0.55rem] text-neon-cyan">&gt; Score chase</p>
-		<h1 class="arc-title tone-lime mt-4 text-3xl sm:text-5xl">Snake</h1>
-	</header>
+	{#snippet top()}
+		<Stats
+			stats={[
+				{ label: "Score", value: score, icon: Apple },
+				{ label: "Tokens", value: slot.practice ? "Free" : `+${score * ECONOMY.snake.perApple}`, tone: "tone-yellow", icon: Token },
+				{ label: "Best", value: highestScore, icon: Trophy }
+			]}
+		/>
+	{/snippet}
 
-	<div class="relative">
-		<Game {highestScore} {score} size={squareCount} {snake} dir={curDir} {apple} crashed={gameState === State.End} {motion} />
-		<CoinGate {slot} fee={FEE} prize={`${ECONOMY.snake.perApple} tokens per apple`} tone="tone-lime" onstart={() => (gameState = State.Playing)} />
-		{#if (gameState === State.Paused && !slot.waiting) || (gameState === State.End && endShown)}
-			<div class="absolute inset-0 z-20 grid place-items-center p-4">
-				<div class="absolute inset-0 bg-ink/70"></div>
-				<div class={`arc-panel animate-pop-in relative w-full max-w-sm p-6 text-center ${gameState === State.Paused ? "tone-lime" : "tone-red"}`}>
-					<h2 class="arc-title text-2xl text-(--tone) sm:text-3xl">
-						{gameState === State.Paused ? "PAUSED" : "Game over"}
-					</h2>
-					{#if gameState === State.End}
-						<p class="font-pixel-label mt-4 text-[0.55rem] text-neon-yellow">Hi score {highestScore}</p>
-						{#if slot.paid}
-							<p class="mt-3 flex items-center justify-center gap-1.5 text-xl leading-none text-neon-lime">
-								<Token size={14} class="fill-current" /> +{slot.won ?? 0} tokens
-							</p>
-						{:else}
-							<p class="mt-3 text-lg leading-none text-faint">Free play · no tokens</p>
-						{/if}
-					{/if}
-					<button type="button" onclick={togglePause} class="arc-btn tone-yellow mt-5">
-						{gameState === State.Paused ? "Resume" : slot.paid ? `Play Again · ${FEE}` : "Play Again"}
-					</button>
-				</div>
-			</div>
+	<Game size={squareCount} {snake} dir={curDir} {apple} crashed={gameState === State.End} {motion} />
+
+	{#snippet overlay()}
+		<CoinGate coin={slot} fee={FEE} prize={`${ECONOMY.snake.perApple} tokens per apple`} tone="tone-lime" onstart={() => (gameState = State.Playing)} />
+		{#if gameState === State.Paused && !slot.waiting}
+			<ResultCard title="Paused" tone="tone-lime" delay={0} button="Resume" onagain={togglePause} />
+		{:else if gameState === State.End}
+			<ResultCard title="Game over" tone="tone-red" line={newBest ? "New best!" : undefined} coin={slot} fee={FEE} onagain={newRun} />
 		{/if}
-	</div>
+	{/snippet}
 
-	<button
-		onclick={togglePause}
-		class={`${gameState === State.Paused ? "invisible" : ""} arc-btn arc-btn-ghost tone-lime mt-8`}
-	>
-		Pause
-	</button>
-	<HowToPlay class="mt-6">
+	{#snippet controls()}
+		<Toggle label="Pause" icon={Pause} on={gameState === State.Paused && !slot.waiting} ontoggle={togglePause} disabled={slot.waiting || gameState === State.End} />
+	{/snippet}
+
+	{#snippet rules()}
 		<p>Eat apples to grow. Go off one edge and you come back on the other; run into yourself and it's over.</p>
 		<p>Arrows, WASD or swipe to steer. Space pauses.</p>
-	</HowToPlay>
-</main>
+	{/snippet}
+</GameFrame>
