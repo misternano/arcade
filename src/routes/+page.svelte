@@ -1,7 +1,7 @@
 <script lang="ts">
 	import "../app.css";
 	import { onMount } from "svelte";
-	import { CalendarClock, Play, RotateCcw, Trophy } from "@lucide/svelte";
+	import { CalendarClock, Play, RotateCcw, UserRound } from "@lucide/svelte";
 	import { lastGame } from "#lib/lastGame.ts";
 	import { GAMES, type GameMeta } from "#lib/game.ts";
 	import { GAME_ICONS } from "#lib/gameIcons.ts";
@@ -156,18 +156,18 @@
 				{/each}
 				<li>
 					<a
-						href="/achievements"
-						class="arc-panel tone-yellow group flex h-full flex-col transition-transform duration-100 hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-1 active:translate-y-1"
+						href="/profile"
+						class="arc-panel tone-pink group flex h-full flex-col transition-transform duration-100 hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-1 active:translate-y-1"
 					>
 						<div class="arc-well relative m-3 mb-0 grid h-28 place-items-center overflow-hidden">
-							<span class="arc-glow text-neon-yellow transition-transform duration-150 group-hover:scale-110">
-								<Trophy size={48} strokeWidth={1.75} />
+							<span class="arc-glow text-(--tone) transition-transform duration-150 group-hover:scale-110">
+								<UserRound size={48} strokeWidth={1.75} />
 							</span>
 						</div>
 						<div class="flex flex-1 flex-col p-4 pt-3">
-							<h3 class="arc-title text-[0.8rem] text-neon-yellow">Trophy case</h3>
-							<p class="mt-2 flex-1 text-lg leading-snug text-dim">Local-only achievements for every cabinet.</p>
-							<span class="font-pixel-label mt-4 inline-flex items-center gap-2 text-[0.5rem] text-phosphor/80 group-hover:text-neon-yellow">
+							<h3 class="arc-title text-[0.8rem] text-(--tone)">Profile</h3>
+							<p class="mt-2 flex-1 text-lg leading-snug text-dim">Your name, settings and trophies.</p>
+							<span class="font-pixel-label mt-4 inline-flex items-center gap-2 text-[0.5rem] text-phosphor/80 group-hover:text-(--tone)">
 								<Play size="10" class="fill-current" /> View
 							</span>
 						</div>

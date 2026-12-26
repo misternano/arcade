@@ -23,6 +23,7 @@
 	import { Token, CoinGate, DebugPanel, PeerCursor } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
+	import { playerName } from "#lib/profile.ts"
 	import { earn } from "#lib/wallet.ts"
 	import Scene3D from "#lib/three/Scene3D.svelte"
 	import type { TicTacToeData } from "./lib/scene3d"
@@ -755,9 +756,10 @@
 		gameState === State.Playing &&
 		((turn === Move.X && youAre === "X") || (turn === Move.O && youAre === "O"))
 	))
-	let me = $derived(youAre ? players.find((p) => p.mark === youAre)?.name ?? userName : userName)
+	let me = $derived($playerName || (youAre ? players.find((p) => p.mark === youAre)?.name ?? userName : userName))
 	let opponent = $derived(youAre ? players.find((p) => p.mark !== youAre)?.name : undefined)
 	const nameFor = (mark: "X" | "O") =>
+		mark === myMark && $playerName ? $playerName :
 		vsCpu ? (mark === settings.side ? "You" : `CPU · ${settings.level}`) :
 		local ? `Player ${mark === "X" ? 1 : 2}` :
 		players.find((p) => p.mark === mark)?.name ?? (roomCode ? (youAre === mark ? userName : "Waiting…") : `Player ${mark}`)

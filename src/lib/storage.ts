@@ -10,7 +10,10 @@ export const STORAGE_KEYS = {
 		casinoConsent: "arcade:casinoConsent",
 		debug: "arcade:debug",
 		lastGame: "arcade:lastGame",
-		menu: "arcade:menu"
+		menu: "arcade:menu",
+		name: "arcade:name",
+		/** "off" hides the CRT lines; also read by the inline script in app.html. */
+		crt: "arcade:crt"
 	},
 	games: {
 		blackjack: {

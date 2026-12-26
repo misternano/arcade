@@ -1,4 +1,6 @@
+import { get } from "svelte/store"
 import type { GameId } from "#lib/game.ts"
+import { playerName } from "#lib/profile.ts"
 
 /**
  * The ncc-api arcade worker (`workers/arcade`) serves every online game at one URL shape:
@@ -13,5 +15,8 @@ export const ARCADE_WS_ORIGIN = "wss://api.ncc.dev"
 let clientKey = ""
 const getClientKey = () => (clientKey ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""))
 
-export const gameSocketUrl = (game: GameId, room: string) =>
-	`${ARCADE_WS_ORIGIN}/arcade/${game}/ws?room=${encodeURIComponent(room)}&client=${getClientKey()}`
+/** `name` is the player's profile name, for the room to show in place of the "User #1234" it hands out. */
+export const gameSocketUrl = (game: GameId, room: string) => {
+	const name = get(playerName)
+	return `${ARCADE_WS_ORIGIN}/arcade/${game}/ws?room=${encodeURIComponent(room)}&client=${getClientKey()}${name ? `&name=${encodeURIComponent(name)}` : ""}`
+}

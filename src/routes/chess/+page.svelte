@@ -27,6 +27,7 @@
 	import { Board8, Token, CoinGate, DebugPanel, HowToPlay, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
+	import { playerName } from "#lib/profile.ts"
 	import { earn } from "#lib/wallet.ts"
 
 	type Mode = "cpu" | "local" | "online"
@@ -120,6 +121,8 @@
 		if (online) return s === me ? "You" : (room.opponent?.name ?? "Waiting…")
 		return SIDE_NAME[s]
 	}
+	/** The name on a side's card: the player's own, once they have set one. */
+	const cardName = (s: Side) => (settings.mode !== "local" && s === me && $playerName) || nameOf(s)
 	const toneOf = (s: Side) => (s === 0 ? "tone-yellow" : "tone-violet")
 
 	// ---------- the CPU, in a worker ----------
@@ -436,7 +439,7 @@
 			>
 			<div class="min-w-0 flex-1 lg:w-full">
 				<span class="font-pixel-label block text-[0.5rem] text-(--tone)">{SIDE_NAME[s]}</span>
-				<span class="block truncate text-xl leading-tight text-phosphor">{nameOf(s)}</span>
+				<span class="block truncate text-xl leading-tight text-phosphor">{cardName(s)}</span>
 				<span class="block min-h-[1lh] truncate text-lg leading-tight text-dim lg:whitespace-normal" data-taken={t.kinds.join("")} title="Pieces taken">
 					{t.kinds.map((k) => GLYPH[k]).join("")}{t.lead > 0 ? ` +${t.lead}` : ""}
 				</span>

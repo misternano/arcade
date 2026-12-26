@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ArrowBigRight, Copy, Flag, LoaderCircle, LogOut } from "@lucide/svelte"
 	import { ROOM_CODE_LENGTH, normalizeRoomCode, type RoomControls } from "#lib/gameRoom.svelte.ts"
+	import { playerName } from "#lib/profile.ts"
 
 	interface Props {
 		room: RoomControls
@@ -35,7 +36,7 @@
 <div class="flex w-full flex-col items-center gap-4" data-room-panel>
 	{#if room.code}
 		<p class="text-center text-xl leading-tight text-dim">
-			<span class="text-phosphor">{room.name || "You"}</span>
+			<span class="text-phosphor">{$playerName || room.name || "You"}</span>
 			<span>{room.opponent ? `vs ${room.opponent.name}` : "Waiting for opponent…"}</span>
 		</p>
 		<div class="flex flex-wrap items-center justify-center gap-3">

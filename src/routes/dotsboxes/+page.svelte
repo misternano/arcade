@@ -27,6 +27,7 @@
 	import { Token, CoinGate, DebugPanel, HowToPlay, PeerCursor, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
+	import { playerName } from "#lib/profile.ts"
 	import { earn } from "#lib/wallet.ts"
 	import Scene3D from "#lib/three/Scene3D.svelte"
 	import type { DotsData } from "./lib/scene3d"
@@ -141,6 +142,8 @@
 			: online
 				? p === me ? "You" : (room.opponent?.name ?? "Waiting…")
 				: `Player ${p + 1}`
+	/** The name on a side's card: the player's own, once they have set one. */
+	const cardName = (p: Player) => (settings.mode !== "local" && p === me && $playerName) || nameOf(p)
 	const tagOf = (p: Player) => (settings.mode === "cpu" ? (p === 0 ? "1P" : "CPU") : p === 0 ? "1P" : "2P")
 	const toneOf = (p: Player | null) => (p === 0 ? "tone-pink" : p === 1 ? "tone-cyan" : "")
 
@@ -365,7 +368,7 @@
 		<div class={`arc-panel flex flex-col items-center gap-1 p-3 text-center transition-opacity lg:w-44 lg:p-4 ${active || over ? toneOf(p) : ""} ${over && score[p] < score[other(p)] ? "opacity-50" : ""}`}>
 			<span class={`font-pixel-label text-[0.55rem] ${p === 0 ? "text-neon-pink" : "text-neon-cyan"}`}>{tagOf(p)}</span>
 			<span class={`arc-glow font-pixel text-3xl tabular-nums lg:text-5xl ${p === 0 ? "text-neon-pink" : "text-neon-cyan"}`}>{score[p]}</span>
-			<span class="w-full truncate text-xl leading-tight text-phosphor">{nameOf(p)}</span>
+			<span class="w-full truncate text-xl leading-tight text-phosphor">{cardName(p)}</span>
 			<span class={`arc-chip ${active ? "animate-blink" : "opacity-0"}`} aria-hidden={!active}>▶ Turn</span>
 		</div>
 	{/snippet}

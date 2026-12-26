@@ -6,6 +6,7 @@
 	import { createBlackjackStore, handValue, outcomeMessage, isTenValue, type GameRules, type GameState, type Outcome } from "./lib/util"
 	import { HandCoins } from "@lucide/svelte"
 	import { balance, tokens as wallet, earn, spend, TOP_UP_TO, topUpIfLow } from "#lib/wallet.ts";
+	import { playerName } from "#lib/profile.ts";
 	import { watchDebugFlag, type StopWatchingDebug } from "#lib/debug.ts";
 	import { incrementAchievementProgress, markAchievementProgress, readAchievementProgress, unlockAchievement, unlockBlackjackTokenAchievements } from "#lib/achievements.ts";
 
@@ -409,7 +410,7 @@
 
 			{#each gs.playerHands as h, i (i)}
 				<Hand
-					title={gs.playerHands.length > 1 ? `You · hand ${i + 1}` : "You"}
+					title={($playerName || "You") + (gs.playerHands.length > 1 ? ` · hand ${i + 1}` : "")}
 					cards={h}
 					roundId={roundId}
 					active={gs.round === "playing" && i === gs.activeHand}

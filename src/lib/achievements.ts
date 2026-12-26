@@ -93,7 +93,7 @@ export const ACHIEVEMENTS: Achievement[] = [
 	{
 		id: "open-achievements",
 		title: "Trophy Case",
-		description: "Open the achievements page.",
+		description: "Open your profile.",
 		category: "arcade"
 	},
 	{

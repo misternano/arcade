@@ -1,6 +1,6 @@
 <script lang="ts">
 	import "../app.css";
-	import { X, Menu, ChevronLeft, ChevronRight, CircleQuestionMark, Trophy } from "@lucide/svelte";
+	import { X, Menu, ChevronLeft, ChevronRight, CircleQuestionMark, Trophy, UserRound } from "@lucide/svelte";
 	import { CasinoWarning, TokenBadge, Extrude, NavBarGames } from "./components";
 	import { page } from "$app/state";
 	import { GAMES, normalizePathname, syncLastGameFromPath, type GameMeta } from "#lib/game.ts";
@@ -9,6 +9,7 @@
 	import { readJsonStorage, STORAGE_KEYS, writeJsonStorage } from "#lib/storage.ts";
 	import { topUpIfLow } from "#lib/wallet.ts";
 	import { casinoConsent, casinoGameAt, setCasinoConsent } from "#lib/casinoConsent.ts";
+	import { crtLines } from "#lib/profile.ts";
 	import { achievementToasts, dismissAchievementToast, recordArcadeVisit, unlockGameOpened } from "#lib/achievements.ts";
 	import type { AchievementCategory } from "#lib/achievements.ts";
 	interface Props {
@@ -69,6 +70,10 @@
 	});
 
 	let mounted = $state(false);
+
+	$effect(() => {
+		document.documentElement.dataset.crt = $crtLines ? "on" : "off";
+	});
 
 	onMount(() => {
 		mounted = true;
@@ -278,7 +283,7 @@
 
 		<!-- One row of icon buttons (a column when the menu is shrunk); each says what it is on hover. -->
 		<div class={cn("grid border-t-2 border-line bg-ink/30", collapsed ? "grid-cols-1 px-2 py-2" : "grid-cols-3 gap-2 p-2.5")}>
-			{@render pageLink("/achievements", "Trophies", "tone-pink", Trophy)}
+			{@render pageLink("/profile", "Profile", "tone-pink", UserRound)}
 			{@render pageLink("/about", "About & FAQ", "tone-cyan", CircleQuestionMark)}
 			<button
 				type="button"
@@ -338,8 +343,8 @@
 			<div class="arc-panel animate-pop-in mt-3 flex max-h-[calc(100dvh-6.25rem)] flex-col gap-3 p-3">
 				<div class="nav-scroll min-h-0 flex-1 overflow-y-auto"><NavBarGames onnavigate={close} /></div>
 				<div class="grid shrink-0 grid-cols-2 gap-2.5 border-t-2 border-line pt-3">
-					<a href="/achievements" class="arc-btn arc-btn-ghost tone-pink" onclick={close}>
-						<Trophy size="14" strokeWidth={2.5} /> Trophies
+					<a href="/profile" class="arc-btn arc-btn-ghost tone-pink" onclick={close}>
+						<UserRound size="14" strokeWidth={2.5} /> Profile
 					</a>
 					<a href="/about" class="arc-btn arc-btn-ghost tone-cyan" onclick={close}>
 						<CircleQuestionMark size="14" strokeWidth={2.5} /> About

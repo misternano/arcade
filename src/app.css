@@ -112,6 +112,11 @@
 		mix-blend-mode: multiply;
 	}
 
+	/* Switched off on the profile page. */
+	html[data-crt="off"] body::after {
+		display: none;
+	}
+
 	::selection {
 		background: var(--color-neon-pink);
 		color: var(--color-ink);

@@ -12,6 +12,7 @@
 	import { Board8, Token, CoinGate, DebugPanel, HowToPlay, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
+	import { playerName } from "#lib/profile.ts"
 	import { earn } from "#lib/wallet.ts"
 
 	type Mode = "cpu" | "local" | "online"
@@ -81,6 +82,8 @@
 		if (online) return s === me ? "You" : (room.opponent?.name ?? "Waiting…")
 		return SIDE_NAME[s]
 	}
+	/** The name on a side's card: the player's own, once they have set one. */
+	const cardName = (s: Side) => (settings.mode !== "local" && s === me && $playerName) || nameOf(s)
 	const toneOf = (s: Side) => (s === 0 ? "tone-pink" : "tone-yellow")
 
 	// ---------- tokens ----------
@@ -321,7 +324,7 @@
 			<span class="block size-8 shrink-0 rounded-full border-2 border-black shadow-[inset_0_-3px_0_rgb(0_0_0/0.3)] lg:size-11" style={`background:#${CHECKER_COLORS[s].toString(16).padStart(6, "0")};`} aria-hidden="true"></span>
 			<div class="min-w-0 flex-1 lg:w-full">
 				<span class="font-pixel-label block text-[0.5rem] text-(--tone)">{SIDE_NAME[s]}</span>
-				<span class="block truncate text-xl leading-tight text-phosphor">{nameOf(s)}</span>
+				<span class="block truncate text-xl leading-tight text-phosphor">{cardName(s)}</span>
 			</div>
 			<span class="font-pixel text-xl text-phosphor tabular-nums lg:text-3xl" data-count={left} title="Pieces left">{left}</span>
 			<span class={`arc-chip ${active ? "animate-blink" : "opacity-0"} max-lg:hidden`} aria-hidden={!active}>▶ Turn</span>

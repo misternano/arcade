@@ -4,6 +4,12 @@
 		<meta charset="utf-8" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.png" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<script>
+			// Before the first paint: the player may have turned the CRT lines off (src/lib/profile.ts).
+			try {
+				if (localStorage.getItem("arcade:crt") === "off") document.documentElement.dataset.crt = "off";
+			} catch {}
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

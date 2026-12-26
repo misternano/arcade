@@ -22,6 +22,7 @@
 	import { Token, CoinGate, DebugPanel, HowToPlay, PeerCursor, PlayingCard, RoomPanel } from "../components"
 	import { coinSlot } from "#lib/coinSlot.svelte.ts"
 	import { ECONOMY } from "#lib/economy.ts"
+	import { playerName } from "#lib/profile.ts"
 	import { earn } from "#lib/wallet.ts"
 
 	type Mode = "cpu" | "online"
@@ -489,7 +490,7 @@
 			<div class={`flex flex-col items-center gap-2 ${toneOf(me)}`}>
 				<div class="flex items-center gap-2">
 					<span class="font-pixel-label text-[0.5rem] text-(--tone)">{tagOf(me)}</span>
-					<span class="text-xl leading-none text-phosphor">You · {table?.hand.length ?? 0} card{table?.hand.length === 1 ? "" : "s"}</span>
+					<span class="text-xl leading-none text-phosphor">{$playerName || "You"} · {table?.hand.length ?? 0} card{table?.hand.length === 1 ? "" : "s"}</span>
 					{#if myTurn}<span class="arc-chip animate-blink">▶ Turn</span>{/if}
 				</div>
 				<div class="flex min-h-24 flex-wrap justify-center gap-y-3 pt-3 pl-6 sm:min-h-28 sm:pl-8" role="group" aria-label="Your hand">
