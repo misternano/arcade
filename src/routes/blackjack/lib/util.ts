@@ -27,6 +27,9 @@ export type Outcome =
 	| "dealer_win"
 	| "push"
 
+/** What became of a hand's bet, in the words the table uses. */
+export type Result = "won" | "pushed" | "lost"
+
 export type GameState = Readonly<{
 	shoe: ReadonlyArray<Card>
 	discard: ReadonlyArray<Card>
@@ -35,7 +38,8 @@ export type GameState = Readonly<{
 	doubled: ReadonlyArray<boolean>
 	dealer: ReadonlyArray<Card>
 	round: RoundState
-	outcome: Outcome | null
+	/** How each of the player's hands did, once the round is done. */
+	outcomes: ReadonlyArray<Outcome>
 	message: string
 }>
 
@@ -43,16 +47,15 @@ export type GameRules = Readonly<{
 	decks: number
 	dealerHitsSoft17: boolean
 	allowTenValueSplit: boolean
-	avoidInitialBlackjacks: boolean
-	maxDealTries: number
+	/** The most hands a player can split into. */
+	maxHands: number
 }>
 
 export const DEFAULT_RULES: GameRules = {
 	decks: 6,
 	dealerHitsSoft17: false,
 	allowTenValueSplit: false,
-	avoidInitialBlackjacks: false,
-	maxDealTries: 20
+	maxHands: 4
 }
 
 const FACE_VALUE: Partial<Record<Rank, number>> = { J: 10, Q: 10, K: 10 }
@@ -109,13 +112,9 @@ export const initGame = (rules: Partial<GameRules> = {}, rng: Rng = Math.random)
 		doubled: [],
 		dealer: [],
 		round: "idle",
-		outcome: null,
+		outcomes: [],
 		message: "Starting…"
 	}
-}
-
-const setDone = (gs: GameState, outcome: Outcome, message: string): GameState => {
-	return { ...gs, round: "done", outcome, message }
 }
 
 const currentHand = (gs: GameState): ReadonlyArray<Card> => {
@@ -141,28 +140,56 @@ const draw = (gs: GameState, rules: GameRules, rng: Rng): [GameState, Card] => {
 	return [{ ...next, shoe: shoe.slice(0, -1) }, card]
 }
 
-const anyHandBlackjack = (gs: GameState): boolean => {
-	for (const h of gs.playerHands) if (handValue(h).blackjack) return true
-	return false
+export const resultOf = (outcome: Outcome): Result => {
+	if (outcome === "push") return "pushed"
+	return outcome === "player_blackjack" || outcome === "player_win" || outcome === "dealer_bust" ? "won" : "lost"
 }
 
-const resolveAfterDealer = (gs: GameState): GameState => {
-	const dv = handValue(gs.dealer)
-	if (dv.busted) return setDone(gs, "dealer_bust", "Dealer busts")
-	
-	let anyWin = false
-	let anyPush = false
-	
-	for (const h of gs.playerHands) {
-		const pv = handValue(h)
-		if (pv.busted) continue
-		if (dv.total < pv.total) anyWin = true
-		else if (dv.total === pv.total) anyPush = true
-	}
-	
-	if (anyWin) return setDone(gs, "player_win", "You win")
-	if (anyPush) return setDone(gs, "push", "Push")
-	return setDone(gs, "dealer_win", "Dealer wins")
+/** What a bet gives back, itself included: 3 to 2 for a blackjack, even money for any other win. */
+export const payout = (outcome: Outcome, bet: number): number => {
+	if (outcome === "player_blackjack") return bet + Math.floor(bet * 1.5)
+	return bet * { won: 2, pushed: 1, lost: 0 }[resultOf(outcome)]
+}
+
+const MESSAGES: Record<Outcome, string> = {
+	player_blackjack: "Blackjack!",
+	dealer_blackjack: "Dealer has blackjack",
+	player_bust: "You busted",
+	dealer_bust: "Dealer busts",
+	player_win: "You win",
+	dealer_win: "Dealer wins",
+	push: "Push"
+}
+
+/** The round in a few words: "You win", or "2 won, 1 lost" when split hands went different ways. */
+const summary = (outcomes: ReadonlyArray<Outcome>): string => {
+	const results = outcomes.map(resultOf)
+	const kinds = (["won", "pushed", "lost"] as const).filter((r) => results.includes(r))
+	if (kinds.length > 1) return kinds.map((r) => `${results.filter((x) => x === r).length} ${r}`).join(", ")
+	// Hands can all be lost for different reasons.
+	return MESSAGES[outcomes.every((o) => o === outcomes[0]) ? outcomes[0] : "dealer_win"]
+}
+
+/** A blackjack as dealt. After a split, two cards that make 21 are just 21. */
+const hasNatural = (gs: GameState): boolean => {
+	return gs.playerHands.length === 1 && handValue(gs.playerHands[0]).blackjack
+}
+
+const outcomeOf = (hand: HandValue, dealer: HandValue, natural: boolean): Outcome => {
+	if (hand.busted) return "player_bust"
+	if (natural) return dealer.blackjack ? "push" : "player_blackjack"
+	if (dealer.blackjack) return "dealer_blackjack"
+	if (dealer.busted) return "dealer_bust"
+	if (hand.total === dealer.total) return "push"
+	return hand.total > dealer.total ? "player_win" : "dealer_win"
+}
+
+/** Ends the round: every hand against the dealer, on its own. */
+const settle = (gs: GameState): GameState => {
+	const dealer = handValue(gs.dealer)
+	const natural = hasNatural(gs)
+	const outcomes = gs.playerHands.map((h) => outcomeOf(handValue(h), dealer, natural))
+	return { ...gs, round: "done", outcomes, message: summary(outcomes) }
 }
 
 export const startDealer = (gs: GameState): GameState => {
@@ -176,23 +203,21 @@ const dealerShouldHit = (dv: HandValue, rules: GameRules): boolean => {
 	return rules.dealerHitsSoft17 ? dv.soft : false
 }
 
+/** Whether the dealer takes no more cards. Against a blackjack there is nothing left to draw for. */
+const dealerStands = (gs: GameState, rules: GameRules): boolean => {
+	return hasNatural(gs) || !dealerShouldHit(handValue(gs.dealer), rules)
+}
+
 export const dealerStep = (gs: GameState, rules: GameRules, rng: Rng = Math.random): GameState => {
 	if (gs.round !== "dealer") return gs
-	
-	const dv = handValue(gs.dealer)
-	if (dv.busted) return setDone(gs, "dealer_bust", "Dealer busts")
-	if (!dealerShouldHit(dv, rules)) return resolveAfterDealer(gs)
+	if (dealerStands(gs, rules)) return settle(gs)
 	
 	let next = gs
 	let c: Card
 	;[next, c] = draw(next, rules, rng)
 	next = { ...next, dealer: [...next.dealer, c], message: "Dealer playing…" }
 	
-	const dv2 = handValue(next.dealer)
-	if (dv2.busted) return setDone(next, "dealer_bust", "Dealer busts")
-	if (!dealerShouldHit(dv2, rules)) return resolveAfterDealer(next)
-	
-	return next
+	return dealerStands(next, rules) ? settle(next) : next
 }
 
 const advanceHandOrDealer = (gs: GameState): GameState => {
@@ -208,7 +233,7 @@ const advanceHandOrDealer = (gs: GameState): GameState => {
 	
 	const anyAlive = gs.playerHands.some(h => !handValue(h).busted)
 	if (!anyAlive)
-		return setDone(gs, "dealer_win", "You busted")
+		return settle(gs)
 	
 	return startDealer(gs)
 }
@@ -216,47 +241,30 @@ const advanceHandOrDealer = (gs: GameState): GameState => {
 export const deal = (gs: GameState, rules: GameRules, rng: Rng = Math.random): GameState => {
 	if (gs.round === "playing" || gs.round === "dealer") return gs
 	
-	let tries = 0
-	let base: GameState = gs
-	
-	while (true) {
-		tries++
-		
-		const discardAll: Card[] = [...base.discard, ...base.playerHands.flat(), ...base.dealer]
-		
-		let next: GameState = {
-			...base,
-			discard: discardAll,
-			playerHands: [[]],
-			activeHand: 0,
-			doubled: [false],
-			dealer: [],
-			round: "playing",
-			outcome: null,
-			message: "Your move"
-		}
-		
-		let c: Card
-		;[next, c] = draw(next, rules, rng)
-		next = { ...next, playerHands: [[c]], doubled: [false] }
-		;[next, c] = draw(next, rules, rng)
-		next = { ...next, dealer: [c] }
-		;[next, c] = draw(next, rules, rng)
-		next = { ...next, playerHands: [[...next.playerHands[0], c]] }
-		;[next, c] = draw(next, rules, rng)
-		next = { ...next, dealer: [...next.dealer, c] }
-		
-		if (!rules.avoidInitialBlackjacks) return next
-		
-		const pbj = anyHandBlackjack(next)
-		const dbj = handValue(next.dealer).blackjack
-		if (!pbj && !dbj) return next
-		
-		if (tries >= rules.maxDealTries) {
-			base = initGame(rules, rng)
-			tries = 0
-		}
+	let next: GameState = {
+		...gs,
+		discard: [...gs.discard, ...gs.playerHands.flat(), ...gs.dealer],
+		playerHands: [[]],
+		activeHand: 0,
+		doubled: [false],
+		dealer: [],
+		round: "playing",
+		outcomes: [],
+		message: "Your move"
 	}
+
+	let c: Card
+	;[next, c] = draw(next, rules, rng)
+	next = { ...next, playerHands: [[c]] }
+	;[next, c] = draw(next, rules, rng)
+	next = { ...next, dealer: [c] }
+	;[next, c] = draw(next, rules, rng)
+	next = { ...next, playerHands: [[...next.playerHands[0], c]] }
+	;[next, c] = draw(next, rules, rng)
+	next = { ...next, dealer: [...next.dealer, c] }
+
+	// A blackjack on either side ends the round before the player's turn.
+	return hasNatural(next) || handValue(next.dealer).blackjack ? startDealer(next) : next
 }
 
 export const hit = (gs: GameState, rules: GameRules, rng: Rng = Math.random): GameState => {
@@ -284,16 +292,20 @@ export const isTenValue = (rank: Rank): boolean => {
 	return rank === "10" || rank === "J" || rank === "Q" || rank === "K"
 }
 
+/** Two cards that could be split. */
+export const isPair = (hand: ReadonlyArray<Card>, rules: GameRules): boolean => {
+	if (hand.length !== 2) return false
+	const [a, b] = hand
+	return a.rank === b.rank || (rules.allowTenValueSplit && isTenValue(a.rank) && isTenValue(b.rank))
+}
+
+const maySplit = (gs: GameState, rules: GameRules): boolean => {
+	return gs.round === "playing" && gs.playerHands.length < rules.maxHands && isPair(currentHand(gs), rules)
+}
+
 export const split = (gs: GameState, rules: GameRules, rng: Rng = Math.random): GameState => {
-	if (gs.round !== "playing") return gs
-	
-	const h = currentHand(gs)
-	if (h.length !== 2) return gs
-	const [a, b] = h
-	
-	const canSplit =
-		a.rank === b.rank || (rules.allowTenValueSplit && isTenValue(a.rank) && isTenValue(b.rank))
-	if (!canSplit) return gs
+	if (!maySplit(gs, rules)) return gs
+	const [a, b] = currentHand(gs)
 	
 	let next = gs
 	let c1: Card
@@ -310,7 +322,8 @@ export const split = (gs: GameState, rules: GameRules, rng: Rng = Math.random): 
 	doubled[next.activeHand] = false
 	doubled.splice(next.activeHand + 1, 0, false)
 	
-	return { ...next, playerHands: hands, doubled, message: "Your move" }
+	// A hand that makes 21 is finished, as it is after a hit.
+	return advanceHandOrDealer({ ...next, playerHands: hands, doubled })
 }
 
 export const doubleDown = (gs: GameState, rules: GameRules, rng: Rng = Math.random): GameState => {
@@ -426,13 +439,7 @@ export const createBlackjackStore = (
 	const canHit = derived(stateStore, ($s) => $s.round === "playing" && !$s.doubled[$s.activeHand])
 	const canStand = derived(stateStore, ($s) => $s.round === "playing")
 	
-	const canSplit = derived([stateStore, rulesStore], ([$s, $r]) => {
-		if ($s.round !== "playing") return false
-		const h = $s.playerHands[$s.activeHand] ?? []
-		if (h.length !== 2) return false
-		const [a, b] = h
-		return a.rank === b.rank || ($r.allowTenValueSplit && isTenValue(a.rank) && isTenValue(b.rank))
-	})
+	const canSplit = derived([stateStore, rulesStore], ([$s, $r]) => maySplit($s, $r))
 	
 	const canDouble = derived(stateStore, ($s) => {
 		if ($s.round !== "playing") return false

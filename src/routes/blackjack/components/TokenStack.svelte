@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { Result } from "../lib/util"
+
 	/**
 	 * A bet as stacks of tokens on the felt, one stack per denomination, closer together where there is little
 	 * room. Tokens drop onto their stack as they are added (a bigger bet, a double, winnings), and the whole
@@ -7,10 +9,10 @@
 	interface Props {
 		amount: number;
 		/** How the round went for this pile: lost tokens are swept off, won tokens glow. */
-		result?: "won" | "lost" | "push" | null;
+		result?: Result;
 	}
 
-	let { amount, result = null }: Props = $props();
+	let { amount, result }: Props = $props();
 
 	const DENOMINATIONS = [
 		{ value: 100000, color: "var(--color-neon-pink)" },

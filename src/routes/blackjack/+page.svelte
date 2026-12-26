@@ -3,7 +3,7 @@
 	import { get } from "svelte/store"
 	import { Hand } from "./components"
 	import { DebugPanel, GameFrame, StakePicker, Stats, Token } from "../components"
-	import { createBlackjackStore, handValue, isTenValue, type GameRules, type GameState, type Outcome } from "./lib/util"
+	import { createBlackjackStore, handValue, isPair, payout, resultOf, type GameRules, type GameState } from "./lib/util"
 	import { HandCoins } from "@lucide/svelte"
 	import { balance, tokens as wallet, earn, spend, TOP_UP_TO, topUpIfLow } from "#lib/wallet.ts";
 	import { playerName } from "#lib/profile.ts";
@@ -26,7 +26,7 @@
 		decks: 6,
 		dealerHitsSoft17: false,
 		allowTenValueSplit: false,
-		avoidInitialBlackjacks: true
+		maxHands: 4
 	})
 
 	const stateStore = bj.state
@@ -41,13 +41,9 @@
 	let gs = $state<GameState>(get(stateStore))
 	let roundId = $state(0)
 
-	/** What the last round won (or lost), in tokens. */
-	let gain = $state(0)
 	/** Something to say in place of the usual status. */
 	let note = $state("")
 	let blackjackWinStreak = $state(0)
-	let doubledThisRound = $state(false)
-	let stoodOn17ThisRound = $state(false)
 
 	/** Token achievements, checked whenever a hand moves the balance. */
 	const afterTokensChange = () => {
@@ -58,8 +54,13 @@
 	}
 
 	let dealerToken = 0
-	const runDealer = async () => {
+	/** A blackjack was dealt, which ends the round, and the cards are still landing. */
+	let landing = $state(false)
+	const runDealer = async (opening: boolean) => {
 		const t = ++dealerToken
+		landing = opening
+		if (opening) await sleep(950)
+		landing = false
 		await sleep(450)
 		while (gs.round === "dealer" && t === dealerToken) {
 			bj.dispatch({ type: "dealerStep" })
@@ -72,7 +73,7 @@
 
 	const unsubState = stateStore.subscribe((s) => {
 		gs = s
-		if (prevRound !== "dealer" && s.round === "dealer") void runDealer()
+		if (prevRound !== "dealer" && s.round === "dealer") void runDealer(prevRound !== "playing")
 		prevRound = s.round
 	})
 
@@ -91,6 +92,11 @@
 	let cur = $derived(gs.playerHands[gs.activeHand] ?? [])
 	let totalBet = $derived(bets.reduce((a, b) => a + b, 0))
 	let add = $derived(bets[gs.activeHand] ?? 0)
+	/** Once the round is done: how each hand did, and what it gets back, its bet included. */
+	let results = $derived(gs.outcomes.map(resultOf))
+	let payouts = $derived(gs.outcomes.map((o, i) => payout(o, bets[i] ?? 0)))
+	/** What the last round won (or lost), in tokens, all hands together. */
+	let gain = $derived(gs.round === "done" ? payouts.reduce((a, b) => a + b, 0) - totalBet : 0)
 
 	let canHit = $derived(canPlay && !gs.doubled[gs.activeHand])
 	let canStand = $derived(canPlay)
@@ -102,17 +108,13 @@
 		add > 0 &&
 		tokens >= add)
 
-	let canSplit =
-		$derived(canPlay &&
-		cur.length === 2 &&
-		((cur[0]?.rank === cur[1]?.rank) ||
-			(rules.allowTenValueSplit &&
-				cur[0] &&
-				cur[1] &&
-				isTenValue(cur[0].rank) &&
-				isTenValue(cur[1].rank))) &&
-		totalBet + add <= MAX_TOTAL_BET &&
-		tokens >= add)
+	// What a split takes, piece by piece for the debug window.
+	let reqTwoCards = $derived(cur.length === 2)
+	let reqPair = $derived(isPair(cur, rules))
+	let reqHands = $derived(gs.playerHands.length < rules.maxHands)
+	let reqBetCap = $derived(totalBet + add <= MAX_TOTAL_BET)
+	let reqTokens = $derived(tokens >= add)
+	let canSplit = $derived(canPlay && reqPair && reqHands && reqBetCap && reqTokens)
 
 	const startRound = () => {
 		if (!canDeal || !(bet >= 1)) return
@@ -126,9 +128,6 @@
 		bets = [b]
 
 		settled = false
-		doubledThisRound = false
-		stoodOn17ThisRound = false
-		gain = 0
 		roundId++
 
 		bj.dispatch({ type: "deal" })
@@ -140,7 +139,6 @@
 
 		bets = []
 		settled = false
-		gain = 0
 	}
 
 	const doHit = () => {
@@ -148,7 +146,6 @@
 	}
 
 	const doStand = () => {
-		if (handValue(cur).total === 17) stoodOn17ThisRound = true
 		bj.dispatch({ type: "stand" })
 	}
 
@@ -172,42 +169,32 @@
 		afterTokensChange()
 		bets = bets.slice()
 		bets[gs.activeHand] = add * 2
-		doubledThisRound = true
 
 		bj.dispatch({ type: "doubleDown" })
 	}
 
-	// Settle exactly once when a round finishes; everything else read here is untracked.
+	// Settle exactly once when a round finishes; what settling reads is untracked.
 	$effect.pre(() => {
-		const done = gs.round === "done"
-		const outcome = gs.outcome
-		const isSettled = settled
-		const staked = totalBet
-		if (!done || isSettled || staked <= 0) return
-		untrack(() => settleRound(outcome))
+		if (gs.round !== "done" || settled || totalBet <= 0) return
+		untrack(settleRound)
 	})
 
-	const settleRound = (outcome: GameState["outcome"]) => {
-		let payout = 0
-		if (outcome === "push") payout = totalBet
-		else if (outcome === "player_blackjack") payout = Math.floor(totalBet * 2.5)
-		else if (outcome === "player_win" || outcome === "dealer_bust") payout = totalBet * 2
+	/** Pays every hand by its own result. A trophy for winning a round goes by all of its hands together. */
+	const settleRound = () => {
+		const { outcomes, playerHands, doubled } = gs
+		const won = gain > 0
 
-		gain = payout - totalBet
+		if (outcomes.includes("player_blackjack")) unlockAchievement("blackjack-natural")
+		if (outcomes.includes("push")) unlockAchievement("blackjack-push-it")
+		if (outcomes.includes("dealer_bust")) incrementAchievementProgress("blackjack-dealer-busts", 5, "blackjack-dealer-problem")
+		if (won) unlockAchievement("win-blackjack")
+		blackjackWinStreak = won && !outcomes.includes("player_bust") ? blackjackWinStreak + 1 : 0
+		if (blackjackWinStreak >= 3) unlockAchievement("blackjack-bust-proof")
+		if (won && doubled.includes(true)) unlockAchievement("blackjack-double-trouble")
+		// Short of a double, a hand only ends on 17 by standing.
+		if (playerHands.some((h, i) => handValue(h).total === 17 && !doubled[i] && results[i] === "won")) unlockAchievement("blackjack-hard-stop")
 
-		if (outcome === "player_blackjack") unlockAchievement("blackjack-natural")
-		if (outcome === "push") unlockAchievement("blackjack-push-it")
-		if (outcome === "dealer_bust") incrementAchievementProgress("blackjack-dealer-busts", 5, "blackjack-dealer-problem")
-		if (outcome === "player_blackjack" || outcome === "player_win" || outcome === "dealer_bust") {
-			unlockAchievement("win-blackjack")
-			blackjackWinStreak++
-			if (blackjackWinStreak >= 3) unlockAchievement("blackjack-bust-proof")
-			if (doubledThisRound) unlockAchievement("blackjack-double-trouble")
-			if (stoodOn17ThisRound) unlockAchievement("blackjack-hard-stop")
-		} else {
-			blackjackWinStreak = 0
-		}
-		earn(payout, "Blackjack")
+		earn(totalBet + gain, "Blackjack")
 		afterTokensChange()
 		settled = true
 	}
@@ -227,37 +214,14 @@
 		if (bet > maxBet) bet = maxBet
 	})
 
-	let reqRoundPlaying = $derived(canPlay)
-	let reqTwoCards = $derived(cur.length === 2)
-	let reqPair =
-		$derived(reqTwoCards &&
-		(cur[0]?.rank === cur[1]?.rank ||
-			(rules.allowTenValueSplit &&
-				cur[0] && cur[1] &&
-					isTenValue(cur[0].rank) &&
-					isTenValue(cur[1].rank))))
-	let reqBetCap = $derived(totalBet + add <= MAX_TOTAL_BET)
-	let reqTokens = $derived(tokens >= add)
-
 	const debug = debugFlag("blackjack")
 
 	// The tokens on each hand's spot: the bet being lined up before a deal, the stake while playing, and the
-	// stake plus winnings once a round is won.
-	let stakeResult = $derived.by((): "won" | "lost" | "push" | null => {
-		const o = gs.outcome
-		if (!o) return null
-		if (o === "push") return "push"
-		return o.startsWith("player") || o === "dealer_bust" ? "won" : "lost"
-	})
+	// stake plus winnings once the hand has won. A lost stake stays, to be raked off.
 	const stakeOn = (i: number) => {
 		if (gs.round === "idle") return i === 0 ? bet : 0
-		const staked = bets[i] ?? 0
-		if (gs.round !== "done" || stakeResult !== "won") return staked
-		return staked + Math.floor(staked * (gs.outcome === "player_blackjack" ? 1.5 : 1))
+		return payouts[i] || (bets[i] ?? 0)
 	}
-
-	const outcomeTone = (o: Outcome) =>
-		o === "push" ? "tone-cyan" : o.startsWith("player") || o === "dealer_bust" ? "tone-lime" : "tone-red"
 
 	/** The hands on the table: an empty one to bet on before the first deal. */
 	const hands = $derived(gs.playerHands.length ? gs.playerHands : [[]])
@@ -273,9 +237,10 @@
 	<DebugPanel
 		status={`canSplit: ${canSplit}`}
 		rows={[
-			["round === playing", `${reqRoundPlaying} (${gs.round})`],
+			["round === playing", `${canPlay} (${gs.round})`],
 			["hand has 2 cards", `${reqTwoCards} (len ${cur.length})`],
 			["pair matches", String(reqPair)],
+			[`hands < ${rules.maxHands}`, `${reqHands} (${gs.playerHands.length})`],
 			[`totalBet + add ≤ ${MAX_TOTAL_BET}`, `${reqBetCap} (${totalBet + add})`],
 			["tokens ≥ add", `${reqTokens} (${tokens} ≥ ${add})`],
 			["shoe remaining", gs.shoe.length],
@@ -299,11 +264,11 @@
 	<div class="table arc-felt">
 		<div class="shoe" aria-hidden="true"><span></span><span></span><span></span></div>
 
-		<Hand title="Dealer" cards={gs.dealer} hideHole={gs.round === "playing"} {roundId} seat={1} />
+		<Hand title="Dealer" cards={gs.dealer} hideHole={gs.round === "playing" || landing} {roundId} seat={1} />
 
 		<div class="middle">
-			{#if gs.outcome}
-				<p class={`arc-title animate-pop-in text-lg sm:text-2xl ${outcomeTone(gs.outcome)}`} role="status" data-outcome={gs.outcome}>
+			{#if gs.outcomes.length}
+				<p class={`arc-title animate-pop-in text-lg sm:text-2xl ${gain > 0 ? "tone-lime" : gain < 0 ? "tone-red" : "tone-cyan"}`} role="status" data-outcome={gs.outcomes.join(" ")}>
 					{gs.message}
 					{#if gain}<span class="ml-2 whitespace-nowrap">{gain > 0 ? "+" : "-"}{Math.abs(gain).toLocaleString("en-US")}</span>{/if}
 				</p>
@@ -328,7 +293,7 @@
 					split={hands.length > 1}
 					active={gs.round === "playing" && i === gs.activeHand}
 					stake={stakeOn(i)}
-					stakeResult={gs.round === "done" ? stakeResult : null}
+					result={results[i]}
 				/>
 			{/each}
 		</div>
@@ -351,7 +316,8 @@
 
 	{#snippet rules()}
 		<p>Get closer to 21 than the dealer without going over. Faces count 10, an ace 1 or 11.</p>
-		<p>Double: twice the bet for one last card · Split: play a pair as two hands</p>
+		<p>Blackjack, 21 in the first two cards, pays 3 to 2.</p>
+		<p>Double: twice the bet for one last card · Split: play a pair as two hands, up to four</p>
 	{/snippet}
 </GameFrame>
 

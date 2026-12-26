@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { flip } from "svelte/animate"
-	import type { Card } from "../lib/util"
+	import type { Card, Result } from "../lib/util"
 	import { handValue } from "../lib/util"
 	import CardView from "./Card.svelte"
 	import TokenStack from "./TokenStack.svelte"
@@ -21,11 +21,16 @@
 		seat?: number;
 		/** Tokens on this hand's spot, if any. */
 		stake?: number;
-		stakeResult?: "won" | "lost" | "push" | null;
+		/** How it did, once the round is done. */
+		result?: Result;
 	}
 
-	let { title, cards, hideHole = false, roundId = 0, active = false, split = false, seat = 0, stake = 0, stakeResult = null }: Props = $props();
+	let { title, cards, hideHole = false, roundId = 0, active = false, split = false, seat = 0, stake = 0, result }: Props = $props();
 
+	const TONE: Record<Result, string> = { won: "text-neon-lime", pushed: "text-neon-cyan", lost: "text-neon-red" }
+
+	/** After a split each hand says how it did, in place of its number. */
+	const verdict = $derived(split ? result : undefined)
 	const hidden = $derived(hideHole && cards.length >= 2)
 	const value = $derived(handValue(hidden ? cards.slice(0, 1) : cards))
 	const note = $derived(hidden ? "" : value.busted ? "Bust" : value.soft ? "Soft" : "")
@@ -33,9 +38,9 @@
 
 <div class="hand" class:split class:shake={value.busted} data-hand={title}>
 	<div class="count flex min-w-0 flex-col">
-		<span class={`font-pixel-label max-w-full truncate text-[0.5rem] ${active ? "text-neon-yellow" : "text-white/60"}`}>
+		<span class={`font-pixel-label max-w-full truncate text-[0.5rem] ${active ? "text-neon-yellow" : verdict ? TONE[verdict] : "text-white/60"}`}>
 			{#if active}<span class="animate-blink">▶&#xFE0E;</span>{/if}
-			{title}
+			{verdict ?? title}
 		</span>
 		<span class={`font-pixel leading-none tabular-nums [font-size-adjust:none] ${split ? "text-base" : "mt-1.5 text-xl @min-[30rem]:text-3xl"} ${value.busted ? "text-neon-red" : cards.length ? "text-phosphor" : "text-white/25"}`} data-total>
 			{value.total}{hidden ? "+?" : ""}
@@ -56,7 +61,7 @@
 	</div>
 
 	<div class="spot">
-		<TokenStack amount={stake} result={stakeResult} />
+		<TokenStack amount={stake} {result} />
 	</div>
 </div>
 
