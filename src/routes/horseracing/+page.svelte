@@ -32,6 +32,7 @@
 	let winStreak = 0
 
 	let mounted = $state(false)
+	let track = $state<HTMLElement>()
 
 	const staked = $derived(bets.reduce((sum, b) => sum + b.amount, 0))
 	const photo = $derived(trace ? trace.times[trace.order[1]!]! - trace.times[trace.order[0]!]! < 0.05 : false)
@@ -117,6 +118,9 @@
 		if (new Set(bets.map((b) => b.horse)).size >= 3) unlockAchievement("horseracing-spread")
 		settled = false
 		phase = "racing"
+		// On a phone the button is a long way below the track.
+		const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+		track?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" })
 		if (!view) {
 			finish()
 			return
@@ -124,7 +128,10 @@
 		view.start(trace, photo ? trace.times[trace.order[0]!]! : null, {
 			tick: (t, positions) => {
 				clock = t
-				standings = positions.map((p, h) => [p, h] as const).sort((a, b) => b[0] - a[0]).map(([, h]) => h)
+				// Those already home keep their finishing order; the rest go by how far they have come.
+				const home = trace!.order.filter((h) => trace!.times[h]! <= t)
+				const out = positions.map((_, h) => h).filter((h) => !home.includes(h))
+				standings = [...home, ...out.sort((a, b) => positions[b]! - positions[a]!)]
 			},
 			done: finish
 		})
@@ -187,7 +194,7 @@
 	<div class="mx-auto flex w-full max-w-4xl flex-col gap-5">
 		<!-- The track -->
 		<div class="arc-panel tone-yellow relative p-2 sm:p-3">
-			<div class="relative aspect-[16/9] w-full overflow-hidden border-2 border-black bg-ink max-sm:aspect-[4/3]">
+			<div bind:this={track} class="relative aspect-[16/9] w-full scroll-mt-24 overflow-hidden border-2 border-black bg-ink max-sm:aspect-[4/3]">
 				{#if mounted}
 					<RaceCanvas class="absolute inset-0" onReady={onViewReady} />
 				{/if}
@@ -198,12 +205,12 @@
 				<div class="pointer-events-none absolute top-2 left-2 flex flex-col gap-1">
 					<span class="arc-chip tone-yellow">Race {raceNo}</span>
 					{#if phase !== "betting" && card}
-						<ol class="mt-1 flex flex-col gap-0.5" aria-label="Standings">
+						<ol class="mt-1 flex flex-col gap-0.5 max-sm:items-start" aria-label="Standings">
 							{#each standings.slice(0, phase === "results" ? 6 : 3) as id, i (id)}
 								<li class="flex items-center gap-1.5 border-2 border-black bg-ink/85 px-1.5 py-0.5 text-base leading-none text-phosphor" data-standing={i}>
 									<span class="font-pixel text-[0.5rem] text-neon-yellow">{i + 1}</span>
-									<span class="size-2.5 border border-black" style={`background:${hex(card.horses[id]!.silk)}`}></span>
-									{nameOf(id)}
+									<span class="font-pixel grid size-4 place-items-center border border-black text-[0.5rem] text-ink" style={`background:${hex(card.horses[id]!.silk)}`}>{id + 1}</span>
+									<span class="max-sm:sr-only">{nameOf(id)}</span>
 								</li>
 							{/each}
 						</ol>

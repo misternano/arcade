@@ -1,11 +1,12 @@
 /**
- * The race in 3D: a floodlit night straight with neon rails, a starting gate, a finish arch and packed
- * stands, and six blocky horses whose legs gallop in step with how far they move. The view replays a
- * precomputed trace (see race.ts), with the camera tracking the leaders and a slow-motion flash if the
- * finish is a photo.
+ * The race in 3D: a floodlit night straight with neon rails, a starting gate, a finish line and packed
+ * stands, and six racehorses (see horse.ts). It replays a precomputed trace (see race.ts). The camera
+ * starts on the horses in the gate, rides level with the leader, and stops square to the line for the
+ * finish, in slow motion if it is a photo. Then it goes to the winner.
  */
 import type * as THREE from "three"
 import { DISTANCE, RATE, type Horse, type Trace } from "./race"
+import { COAT_COUNT, buildHorse, type Runner } from "./horse"
 
 type Three = typeof THREE
 
@@ -29,20 +30,20 @@ export type RaceView = {
 const LANE = 1.6
 const laneZ = (i: number) => 0.8 + i * LANE
 const TRACK_W = LANE * 6
-const COATS = [0x6b3f22, 0x4a2a16, 0x8a4a22, 0x221c1c, 0x9a9aa6, 0xc9a060]
+const MID = TRACK_W / 2
 const NEON = [0xff4fa8, 0x3ee8ff, 0xffd43b, 0x8cff5a, 0xa98bff]
 
-type Runner = {
-	group: THREE.Group
-	legs: THREE.Group[]
-	body: THREE.Group
-	rider: THREE.Group
-	tail: THREE.Mesh
-	phase: number
-	x: number
-}
+type Point = readonly [x: number, y: number, z: number]
+/** Where the camera stands, which way it faces, how wide it sees, and the middle of what it shows. */
+type Shot = readonly [x: number, y: number, z: number, yaw: number, pitch: number, zoom: number, focus: number]
+/** The most the camera takes in, side to side. A field more strung out than that loses its tail-enders for a while. */
+const WIDEST = 0.95
+
+/** `x`, easing to a stop at `cap` over the `k` either side of it. */
+const brake = (x: number, cap: number, k: number) => (x <= cap - k ? x : x >= cap + k ? cap : cap - (cap + k - x) ** 2 / (4 * k))
 
 export function createRaceView(T: Three, host: HTMLElement): RaceView {
+	const { clamp, smoothstep } = T.MathUtils
 	const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
 	const renderer = new T.WebGLRenderer({ antialias: true, alpha: false })
 	renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
@@ -61,18 +62,20 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 	const camera = new T.PerspectiveCamera(38, 16 / 9, 0.5, 400)
 
 	// ---------- light ----------
-	scene.add(new T.HemisphereLight(0x8c7cff, 0x1a1030, 0.9))
+	scene.add(new T.HemisphereLight(0x8c7cff, 0x2c1a30, 1))
 	const flood = new T.DirectionalLight(0xfff2dd, 2.1)
 	flood.castShadow = true
-	flood.shadow.mapSize.set(1024, 1024)
+	flood.shadow.mapSize.set(2048, 1024)
 	const sc = flood.shadow.camera
-	sc.left = -26
-	sc.right = 26
-	sc.top = 30
-	sc.bottom = -30
+	sc.left = -20
+	sc.right = 20
+	sc.top = 14
+	sc.bottom = -14
 	sc.near = 1
-	sc.far = 80
-	scene.add(flood, flood.target)
+	sc.far = 60
+	// A pink glow from the far side picks the horses out against the night.
+	const rim = new T.DirectionalLight(0xff7ac0, 1.1)
+	scene.add(flood, flood.target, rim, rim.target)
 
 	// ---------- shared bits ----------
 	const box = new T.BoxGeometry(1, 1, 1)
@@ -96,13 +99,16 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 	ground.receiveShadow = true
 	scene.add(ground)
 
-	const dirt = new T.Mesh(new T.PlaneGeometry(DISTANCE + 120, TRACK_W + 1.6).rotateX(-Math.PI / 2), mat(0x3d2618, { roughness: 1 }))
-	dirt.position.set(DISTANCE / 2 + 20, 0, TRACK_W / 2)
+	/** The near rail stands back, so it never crosses the nearest horse's legs. */
+	const FAR_RAIL = -0.5
+	const NEAR_RAIL = TRACK_W + 1.5
+	const dirt = new T.Mesh(new T.PlaneGeometry(DISTANCE + 120, NEAR_RAIL - FAR_RAIL + 0.6).rotateX(-Math.PI / 2), mat(0x4d3226, { roughness: 1 }))
+	dirt.position.set(DISTANCE / 2 + 20, 0, (NEAR_RAIL + FAR_RAIL) / 2)
 	dirt.receiveShadow = true
 	scene.add(dirt)
 
 	// Faint lane lines.
-	const laneMat = mat(0x5a3a26, { roughness: 1 })
+	const laneMat = mat(0x664532, { roughness: 1 })
 	for (let i = 1; i < 6; i++) scene.add(block(DISTANCE + 120, 0.01, 0.05, laneMat, DISTANCE / 2 + 20, 0.01, i * LANE))
 
 	// Rails: neon bars on posts either side of the track.
@@ -110,23 +116,22 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 	const posts = new T.InstancedMesh(box, mat(0xe8e4ff, { roughness: 0.5 }), postCount * 2)
 	const m4 = new T.Matrix4()
 	let pi = 0
-	for (const z of [-0.5, TRACK_W + 0.5])
+	for (const z of [FAR_RAIL, NEAR_RAIL])
 		for (let i = 0; i < postCount; i++)
 			posts.setMatrixAt(pi++, m4.compose(new T.Vector3(-30 + i * 3, 0.45, z), new T.Quaternion(), new T.Vector3(0.12, 0.9, 0.12)))
 	posts.castShadow = true
 	scene.add(posts)
-	scene.add(block(DISTANCE + 120, 0.1, 0.1, glow(0xff4fa8), DISTANCE / 2 + 30, 0.95, -0.5))
-	scene.add(block(DISTANCE + 120, 0.1, 0.1, glow(0x3ee8ff), DISTANCE / 2 + 30, 0.95, TRACK_W + 0.5))
+	scene.add(block(DISTANCE + 120, 0.1, 0.1, glow(0xff4fa8), DISTANCE / 2 + 30, 0.95, FAR_RAIL))
+	scene.add(block(DISTANCE + 120, 0.1, 0.1, glow(0x3ee8ff), DISTANCE / 2 + 30, 0.95, NEAR_RAIL))
 
 	// Distance poles every 50.
 	for (let x = 50; x < DISTANCE; x += 50) scene.add(block(0.2, 2.6, 0.2, glow(0xffd43b), x, 1.3, -0.9))
 
-	// The finish: a white line, an arch of light and a checked board.
-	scene.add(block(0.35, 0.02, TRACK_W, mat(0xf4efe1, { roughness: 0.4 }), DISTANCE, 0.015, TRACK_W / 2))
+	// The finish: a post at the line, holding a beam of light and a checked board over it. There is no post
+	// on the near side, where it would hide the horses as they cross.
 	const archMat = glow(0xffd43b)
-	scene.add(block(0.3, 6, 0.3, archMat, DISTANCE, 3, -0.9))
-	scene.add(block(0.3, 6, 0.3, archMat, DISTANCE, 3, TRACK_W + 0.9))
-	scene.add(block(0.3, 0.3, TRACK_W + 2.1, archMat, DISTANCE, 6, TRACK_W / 2))
+	scene.add(block(0.3, 6, 0.3, archMat, DISTANCE + 0.15, 3, -0.9))
+	scene.add(block(0.3, 0.3, TRACK_W + 1.5, archMat, DISTANCE + 0.15, 6, TRACK_W / 2 - 0.3))
 	const checker = document.createElement("canvas")
 	checker.width = checker.height = 64
 	const cg = checker.getContext("2d")!
@@ -142,16 +147,31 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 	flag.position.set(DISTANCE, 5.1, TRACK_W / 2)
 	flag.rotation.y = Math.PI / 2
 	scene.add(flag)
+	// The line itself: two checks deep, its near edge exactly on the distance.
+	const lineTex = checkTex.clone()
+	lineTex.wrapS = lineTex.wrapT = T.RepeatWrapping
+	lineTex.repeat.set(2 / 8, 24 / 8)
+	const lineMat = new T.MeshStandardMaterial({ map: lineTex, roughness: 0.6 })
+	owned.push(lineMat)
+	const line = new T.Mesh(new T.PlaneGeometry(0.8, TRACK_W).rotateX(-Math.PI / 2), lineMat)
+	line.position.set(DISTANCE + 0.4, 0.015, TRACK_W / 2)
+	line.receiveShadow = true
+	scene.add(line)
 
-	// The starting gate: a frame across the lanes with a door in each.
+	// The starting gate: open stalls of padded rails under neon beams, with a barred door on each.
 	const gateMat = mat(0x4f8dff, { roughness: 0.5 })
-	scene.add(block(0.25, 2.6, TRACK_W + 0.4, gateMat, -2.4, 2.6, TRACK_W / 2))
-	for (let i = 0; i <= 6; i++) scene.add(block(2.4, 2.4, 0.08, gateMat, -1.2, 1.2, i * LANE))
+	const barMat = mat(0xe8e4ff, { roughness: 0.5 })
+	for (let i = 0; i <= 6; i++) {
+		for (const x of [-2.9, 0.1]) scene.add(block(0.1, 2.8, 0.1, gateMat, x, 1.4, i * LANE))
+		scene.add(block(3, 0.14, 0.1, gateMat, -1.4, 1.3, i * LANE), block(3, 0.06, 0.06, gateMat, -1.4, 0.75, i * LANE))
+	}
+	for (const x of [-2.9, 0.1]) scene.add(block(0.14, 0.14, TRACK_W + 0.2, glow(0x4f8dff), x, 2.85, MID))
 	const doors = Array.from({ length: 6 }, (_, i) => {
 		const hinge = new T.Group()
 		hinge.position.set(0.2, 0, i * LANE + 0.05)
-		const door = block(0.06, 1.8, LANE - 0.12, mat(0xe8e4ff), 0, 1, (LANE - 0.12) / 2)
-		hinge.add(door)
+		const w = LANE - 0.12
+		for (const y of [0.5, 0.85, 1.2]) hinge.add(block(0.05, 0.06, w, barMat, 0, y, w / 2))
+		for (const z of [0.03, w / 2, w - 0.03]) hinge.add(block(0.05, 0.76, 0.05, barMat, 0, 0.85, z))
 		scene.add(hinge)
 		return hinge
 	})
@@ -159,13 +179,15 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 	// Stands behind the far rail, packed with a crowd that jumps at the finish.
 	const tiers = 7
 	const standLen = 150
-	const standX = DISTANCE - 100
+	const standX = DISTANCE - 65
 	const standMat = mat(0x221a3a)
 	for (let k = 0; k < tiers; k++)
 		scene.add(block(standLen, 0.6 + k * 0.7, 1.4, standMat, standX + standLen / 2 - 20, (0.6 + k * 0.7) / 2, -4 - k * 1.4))
 	const crowdPer = 90
+	// Each one a little turned figure, like a game piece.
+	const figure = [0, 0, 0.2, 0, 0.23, 0.34, 0.09, 0.44, 0.15, 0.54, 0.13, 0.68, 0, 0.74]
 	const crowd = new T.InstancedMesh(
-		box,
+		new T.LatheGeometry(Array.from({ length: figure.length / 2 }, (_, i) => new T.Vector2(figure[i * 2], figure[i * 2 + 1])), 6),
 		new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, flatShading: true }),
 		crowdPer * tiers
 	)
@@ -174,7 +196,7 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 	for (let k = 0; k < tiers; k++)
 		for (let i = 0; i < crowdPer; i++) {
 			const x = standX - 18 + (i / crowdPer) * (standLen - 4) + Math.random() * 0.8
-			const y = 0.6 + k * 0.7 + 0.35
+			const y = 0.6 + k * 0.7
 			const z = -4 - k * 1.4 + (Math.random() - 0.5) * 0.5
 			crowdBase.push([x, y, z])
 			crowd.setColorAt(
@@ -187,7 +209,7 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 	const placeCrowd = (time: number, cheer: number) => {
 		crowdBase.forEach(([x, y, z], i) => {
 			const hop = cheer ? Math.max(0, Math.sin(time * 9 + i * 1.7)) * 0.35 * cheer : 0
-			crowd.setMatrixAt(i, m4.compose(new T.Vector3(x, y + hop, z), new T.Quaternion(), new T.Vector3(0.42, 0.6, 0.42)))
+			crowd.setMatrixAt(i, m4.compose(new T.Vector3(x, y + hop, z), new T.Quaternion(), new T.Vector3(1.15, 1.15, 1.15)))
 		})
 		crowd.instanceMatrix.needsUpdate = true
 	}
@@ -211,81 +233,52 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 	// ---------- horses ----------
 	let runners: Runner[] = []
 
-	const buildHorse = (horse: Horse, lane: number): Runner => {
-		const coat = mat(COATS[(horse.id * 7 + horse.name.length) % COATS.length]!)
-		const dark = mat(0x140e0c)
-		const silk = mat(horse.silk, { emissive: horse.silk, emissiveIntensity: 0.25 })
-		const cap = mat(horse.cap, { emissive: horse.cap, emissiveIntensity: 0.3 })
-		const group = new T.Group()
-		const body = new T.Group()
-		group.add(body)
-		body.add(block(1.7, 0.62, 0.52, coat, 0, 1.2, 0))
-		const neck = block(0.36, 0.85, 0.34, coat, 0.88, 1.6, 0)
-		neck.rotation.z = -0.62
-		const mane = block(0.12, 0.8, 0.12, dark, 0.76, 1.72, 0)
-		mane.rotation.z = -0.62
-		const head = block(0.66, 0.3, 0.3, coat, 1.3, 1.92, 0)
-		head.rotation.z = -0.35
-		body.add(neck, mane, head)
-		const tail = block(0.12, 0.7, 0.12, dark, -0.95, 1.15, 0)
-		tail.rotation.z = 0.5
-		body.add(tail)
-		// Saddle cloth in the silks, a number card in white.
-		body.add(block(0.55, 0.05, 0.58, silk, 0.05, 1.53, 0))
-		const rider = new T.Group()
-		rider.position.set(0.2, 1.55, 0)
-		const torso = block(0.36, 0.48, 0.42, silk, 0, 0.3, 0)
-		torso.rotation.z = -0.7
-		const helmet = block(0.28, 0.24, 0.28, cap, 0.28, 0.58, 0)
-		const arms = block(0.4, 0.1, 0.5, silk, 0.32, 0.28, 0)
-		rider.add(torso, helmet, arms)
-		body.add(rider)
-		const legs = [
-			[0.62, 0.17],
-			[0.62, -0.17],
-			[-0.62, 0.17],
-			[-0.62, -0.17]
-		].map(([x, z]) => {
-			const hip = new T.Group()
-			hip.position.set(x!, 1.0, z!)
-			hip.add(block(0.15, 0.9, 0.15, coat, 0, -0.45, 0))
-			hip.add(block(0.18, 0.12, 0.18, dark, 0, -0.94, 0))
-			group.add(hip)
-			return hip
-		})
-		group.traverse((o) => {
-			if ((o as THREE.Mesh).isMesh) o.castShadow = true
-		})
-		group.position.set(0, 0, laneZ(lane))
-		scene.add(group)
-		return { group, legs, body, rider, tail, phase: lane * 0.9, x: 0 }
+	// Dirt thrown up by the hooves.
+	const clods = Array.from({ length: 140 }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, age: 1 }))
+	const dirtMesh = new T.InstancedMesh(box, mat(0x8a6048, { roughness: 1 }), clods.length)
+	dirtMesh.frustumCulled = false
+	scene.add(dirtMesh)
+	let nextClod = 0
+	const kickUp = (x: number, z: number) => {
+		if (still) return
+		for (let i = 0; i < 3; i++)
+			Object.assign(clods[nextClod++ % clods.length]!, {
+				x,
+				y: 0.05,
+				z: z + (Math.random() - 0.5) * 0.2,
+				vx: 1 - Math.random() * 5,
+				vy: 1.4 + Math.random() * 2.4,
+				vz: (Math.random() - 0.5) * 1.8,
+				size: 0.05 + Math.random() * 0.09,
+				age: 0
+			})
 	}
-
-	/** Strides and bobs a horse to match how far it has come since the last frame. */
-	const gallop = (r: Runner, x: number, time: number) => {
-		const moved = Math.max(0, x - r.x)
-		r.x = x
-		r.group.position.x = x - 1.5
-		r.phase += moved * 1.25
-		const going = Math.min(1, moved * 8)
-		const p = r.phase
-		const swing = 0.75 * going
-		r.legs[0]!.rotation.z = Math.sin(p) * swing
-		r.legs[1]!.rotation.z = Math.sin(p + 0.5) * swing
-		r.legs[2]!.rotation.z = Math.sin(p + Math.PI) * swing * 0.85
-		r.legs[3]!.rotation.z = Math.sin(p + Math.PI + 0.5) * swing * 0.85
-		r.body.position.y = Math.abs(Math.sin(p)) * 0.12 * going + (going ? 0 : Math.sin(time * 2 + r.phase) * 0.015)
-		r.body.rotation.z = Math.sin(p) * 0.05 * going
-		r.rider.position.y = 1.55 - Math.abs(Math.sin(p)) * 0.06 * going
-		r.tail.rotation.z = 0.5 + Math.sin(p * 0.5) * 0.25 * going + 0.4 * going
+	const moveClods = (dt: number) => {
+		clods.forEach((c, i) => {
+			c.age += dt
+			c.vy -= 9.8 * dt
+			c.x += c.vx * dt
+			c.y = Math.max(0, c.y + c.vy * dt)
+			c.z += c.vz * dt
+			const s = c.size * Math.max(0, 1 - c.age / 0.6)
+			dirtMesh.setMatrixAt(i, m4.makeScale(s, s, s).setPosition(c.x, c.y, c.z))
+		})
+		dirtMesh.instanceMatrix.needsUpdate = true
 	}
+	moveClods(0)
 
 	const setField = (horses: ReadonlyArray<Horse>) => {
-		for (const r of runners) scene.remove(r.group)
-		runners = horses.map((h, i) => buildHorse(h, i))
+		for (const r of runners) {
+			scene.remove(r.group)
+			r.dispose()
+		}
+		// Six horses, six different coats.
+		const deal = horses.reduce((sum, h) => sum + h.name.length, 0)
+		runners = horses.map((h, i) => buildHorse(T, h, laneZ(i), (i * 5 + deal) % COAT_COUNT, kickUp))
+		for (const r of runners) scene.add(r.group)
 		for (const d of doors) d.rotation.y = 0
 		playing = null
-		camX = 4
+		finishedAt = -1
 	}
 
 	// ---------- playback ----------
@@ -293,18 +286,21 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 		trace: Trace
 		hooks: RaceHooks
 		t: number
+		/** How fast race time runs: 1, or less in slow motion. */
+		rate: number
 		photoAt: number | null
-		slowUntil: number
 		flash: number
+		/** Each horse's speed as it pulls up, once the trace has run out. */
+		easing: number[] | null
 		doneSent: boolean
 	} | null = null
-	let camX = 4
 	let lastTick = 0
 	let finishedAt = -1
 
+	/** Where horse `h` is at race time `t`. Sample i is where it stood at the end of step i. */
 	const sample = (trace: Trace, h: number, t: number) => {
 		const s = trace.positions[h]!
-		const f = Math.min(s.length - 1, Math.max(0, t * RATE))
+		const f = clamp(t * RATE - 1, 0, s.length - 1)
 		const i = Math.floor(f)
 		const a = s[i]!
 		const b = s[Math.min(s.length - 1, i + 1)]!
@@ -312,20 +308,71 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 	}
 
 	const start = (trace: Trace, photoAt: number | null, hooks: RaceHooks) => {
-		playing = { trace, hooks, t: 0, photoAt: still ? null : photoAt, slowUntil: -1, flash: 0, doneSent: false }
+		playing = { trace, hooks, t: 0, rate: 1, photoAt: still ? null : photoAt, flash: 0, easing: null, doneSent: false }
 		for (const r of runners) r.x = 0
 		finishedAt = -1
 	}
 
 	const skip = () => {
 		if (!playing) return
-		playing.t = playing.trace.duration
+		const { trace } = playing
+		playing.t = trace.duration
 		playing.photoAt = null
+		runners.forEach((r, h) => {
+			r.run(sample(trace, h, trace.duration), 0, 0)
+			r.speed = 7
+		})
 	}
 
 	const flashEl = document.createElement("div")
 	Object.assign(flashEl.style, { position: "absolute", inset: "0", background: "#fff", opacity: "0", pointerEvents: "none" })
 	host.appendChild(flashEl)
+
+	// ---------- camera ----------
+	/** The corners of the space a horse takes up, with `room` to spare. */
+	const around = (r: Runner, room: number, x = r.x): Point[] =>
+		[x - 2.8 - room, x + room].flatMap((px) => [-room, 2.4 + room].map((py): Point => [px, py, r.group.position.z]))
+
+	/** Turns and zooms a camera standing at `x, y, z` to get every point in the picture. */
+	const fit = (x: number, y: number, z: number, points: Point[]): Shot => {
+		const yaws = points.map((p) => Math.atan2(p[0] - x, z - p[2]))
+		const pitches = points.map((p) => Math.atan2(p[1] - y, Math.hypot(p[0] - x, z - p[2])))
+		const right = Math.max(...yaws)
+		const left = Math.max(Math.min(...yaws), right - WIDEST)
+		const [low, high] = [Math.min(...pitches), Math.max(...pitches)]
+		const zoom = Math.max(Math.tan((high - low) / 2), Math.tan((right - left) / 2) / camera.aspect)
+		const xs = points.map((p) => p[0])
+		return [x, y, z, (left + right) / 2, (low + high) / 2, zoom, (Math.max(...xs) + Math.min(...xs)) / 2]
+	}
+
+	/** In front of the field and to one side, so the horses fan out. */
+	const gateShot = (lead: number) => fit(lead + 12.5, 4.4, MID + 11.5, runners.flatMap((r) => around(r, 0.3)))
+	/**
+	 * Alongside, a little ahead of the leader and looking back along the field. It stops at the line, so it
+	 * is square to it when they cross.
+	 */
+	const raceShot = (lead: number, last: number) => {
+		const upTo = (x: number) => brake(x, DISTANCE + 2, 3)
+		return fit(brake(lead + 6 + Math.min(lead - last, 24) * 0.2, DISTANCE, 5), 6.2, MID + 16, [
+			[upTo(lead) + 2, 1, MID],
+			[upTo(lead) - 11, 1, MID],
+			...runners.flatMap((r) => around(r, 0.4, upTo(r.x)))
+		])
+	}
+	/** Close to the winner as it pulls up, high enough to see over the near rail, with space below for the result. */
+	const winnerShot = (r: Runner) => fit(r.x + 4.8, 3.9, r.group.position.z + 7, [...around(r, 0.3), [r.x - 1.4, -1.1, r.group.position.z]])
+
+	const film = (from: Shot, to: Shot = from, t = 0) => {
+		const [x, y, z, yaw, pitch, zoom, focus] = from.map((v, i) => v + (to[i]! - v) * t) as unknown as Shot
+		camera.position.set(x, y, z)
+		camera.rotation.set(pitch, -yaw, 0, "YXZ")
+		camera.fov = T.MathUtils.radToDeg(2 * Math.atan(zoom))
+		camera.updateProjectionMatrix()
+		flood.position.set(focus + 4, 24, MID + 14)
+		flood.target.position.set(focus, 0, MID)
+		rim.position.set(focus - 6, 8, MID - 14)
+		rim.target.position.set(focus, 0, MID)
+	}
 
 	// ---------- frame loop ----------
 	const resize = () => {
@@ -333,15 +380,11 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 		const h = host.clientHeight || 1
 		renderer.setSize(w, h, false)
 		camera.aspect = w / h
-		// Narrow screens pull back to fit the lanes.
-		camera.fov = w / h < 1.3 ? 50 : 38
-		camera.updateProjectionMatrix()
 	}
 	const ro = new ResizeObserver(resize)
 	ro.observe(host)
 	resize()
 
-	const look = new T.Vector3()
 	let raf = 0
 	let prev = performance.now()
 	const frame = (now: number) => {
@@ -349,51 +392,49 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 		const dt = Math.min(0.05, (now - prev) / 1000)
 		prev = now
 		const time = now / 1000
-		let lead = 0
-		let tail = 0
 
 		if (playing) {
 			const p = playing
-			// A photo finish slows to a crawl as the leaders reach the line, with a camera flash.
-			let scale = 1
-			if (p.photoAt !== null && p.t > p.photoAt - 0.6 && p.slowUntil < 0) {
-				p.slowUntil = time + 1.6
-				p.flash = 1
-			}
-			if (p.slowUntil > 0 && time < p.slowUntil) scale = 0.22
-			p.t = Math.min(p.trace.duration, p.t + dt * scale)
-			const positions = runners.map((_, h) => sample(p.trace, h, p.t))
-			runners.forEach((r, h) => gallop(r, positions[h]!, time))
-			lead = Math.max(...positions)
-			tail = Math.min(...positions)
+			const { trace, photoAt } = p
+			// A photo finish slows to a crawl as the leaders reach the line, and flashes as they cross it.
+			const slow = photoAt !== null && p.t > photoAt - 0.4 && p.t < photoAt + 0.05
+			p.rate += ((slow ? 0.14 : 1) - p.rate) * Math.min(1, dt * 9)
+			const before = p.t
+			p.t = Math.min(trace.duration, p.t + dt * p.rate)
+			if (photoAt !== null && before < photoAt && p.t >= photoAt) p.flash = 1
+			const step = p.t - before
+			if (!step) p.easing ??= runners.map((r) => r.speed)
+			runners.forEach((r, h) => {
+				if (!p.easing) return r.run(sample(trace, h, p.t), step, time)
+				p.easing[h]! *= 1 - dt * 0.9
+				r.run(r.x + p.easing[h]! * dt, dt, time)
+			})
+			moveClods(step)
+			const positions = runners.map((r) => r.x)
+			const lead = Math.max(...positions)
 			// Doors swing open at the off.
 			for (const d of doors) d.rotation.y = Math.max(d.rotation.y - dt * 6, -1.6)
 			if (lead >= DISTANCE && finishedAt < 0) finishedAt = time
-			if (now - lastTick > 100 || p.t >= p.trace.duration) {
+			if (!p.doneSent && (now - lastTick > 100 || p.t >= trace.duration)) {
 				lastTick = now
 				p.hooks.tick(p.t, positions)
 			}
-			if (p.t >= p.trace.duration && !p.doneSent) {
+			if (p.t >= trace.duration && !p.doneSent) {
 				p.doneSent = true
 				p.hooks.done()
 			}
 			p.flash = Math.max(0, p.flash - dt * 2.5)
 			flashEl.style.opacity = String(p.flash * 0.85)
-		} else {
-			runners.forEach((r) => gallop(r, r.x, time))
-		}
 
-		// The camera rides alongside the leaders, holds at the line for the finish, and pulls back as the
-		// field strings out.
-		const spread = Math.min(26, lead - tail)
-		const goal = playing ? Math.min(lead - 3 - spread * 0.3, DISTANCE + 2) : 2
-		camX += (goal - camX) * Math.min(1, dt * (playing ? 2.2 : 4))
-		const back = 17 + spread * 0.45
-		camera.position.set(camX - 4, 6.4 + spread * 0.12, TRACK_W / 2 + back)
-		look.set(camX + 5, 1, TRACK_W / 2 - 1)
-		camera.lookAt(look)
-		flood.position.set(camX + 8, 24, TRACK_W / 2 + 14)
-		flood.target.position.set(camX + 4, 0, TRACK_W / 2)
+			// Out of the gate, along with the race, then over to the winner once they are all home.
+			const home = Math.max(...trace.times) + 0.4
+			const race = raceShot(lead, Math.min(...positions))
+			if (p.t > home) film(race, winnerShot(runners[trace.order[0]!]!), still ? 1 : smoothstep(p.t, home, home + 1.8))
+			else film(gateShot(lead), race, still ? 1 : smoothstep(p.t, 0.3, 3))
+		} else {
+			for (const r of runners) r.run(r.x, dt, time)
+			if (runners.length) film(gateShot(0))
+		}
 
 		const cheer = finishedAt > 0 && !still ? Math.min(1, (time - finishedAt) * 2) : 0
 		if (cheer || playing) placeCrowd(time, cheer)
@@ -413,8 +454,10 @@ export function createRaceView(T: Three, host: HTMLElement): RaceView {
 				if (mesh.geometry && mesh.geometry !== box) mesh.geometry.dispose()
 			})
 			box.dispose()
+			for (const r of runners) r.dispose()
 			for (const m of owned) m.dispose()
 			checkTex.dispose()
+			lineTex.dispose()
 			renderer.dispose()
 			renderer.domElement.remove()
 			flashEl.remove()
