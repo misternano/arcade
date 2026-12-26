@@ -376,13 +376,15 @@
 {/if}
 
 {#if $achievementToasts.length}
+	<!-- Over the page's title, clear of the game and its controls: on a phone there is room for two. -->
 	<div
-		class="fixed right-4 bottom-4 z-[80] flex w-[min(23rem,calc(100vw-2rem))] flex-col gap-3 md:right-5 md:bottom-5"
+		class="pointer-events-none fixed inset-x-4 top-19 z-[80] flex flex-col items-center gap-3 md:top-2 md:right-3 md:left-[calc(var(--sidebar-w)+0.75rem)] md:flex-row md:flex-wrap md:items-start md:justify-center"
+		style={`--sidebar-w:${sidebarWidth};`}
 		aria-live="polite"
 		aria-atomic="false"
 	>
 		{#each $achievementToasts as toast (toast.id)}
-			<section class={cn("arc-panel animate-pop-in p-3", toastTone[toast.category])}>
+			<section class={cn("arc-panel animate-pop-in pointer-events-auto w-full max-w-[23rem] p-3 max-md:nth-last-[n+3]:hidden md:w-auto md:max-w-[30rem]", toastTone[toast.category])}>
 				<div class="flex items-start gap-3">
 					<div class="grid size-11 shrink-0 place-items-center border-2 border-black bg-neon-yellow text-ink shadow-[inset_-3px_-3px_0_rgb(0_0_0/0.3)] [perspective:160px]">
 						<span class="trophySpin block [transform-style:preserve-3d]">
@@ -392,7 +394,7 @@
 					<div class="min-w-0 flex-1">
 						<p class="font-pixel-label text-[0.5rem] text-(--tone)">Achievement unlocked!</p>
 						<p class="mt-1 truncate text-xl leading-tight text-phosphor">{toast.title}</p>
-						<p class="line-clamp-2 text-base leading-snug text-dim">{toast.description}</p>
+						<p class="line-clamp-2 text-base leading-snug text-dim max-md:hidden">{toast.description}</p>
 					</div>
 					<button
 						type="button"
